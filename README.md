@@ -23,6 +23,11 @@
 1. Sayfayı aç, adını ve oda şifresini gir (en az 6 karakter, tahmin edilmesi zor bir şey seç).
 2. Arkadaşına sayfa linkini ve şifreyi (başka bir kanaldan) ilet; o da aynı şifreyle girsin.
 
+## Telefon bildirimleri
+Uygulama kapalıyken bildirim almak için ⋮ → 🔔 Telefon bildirimleri. Telefona ücretsiz **ntfy** uygulaması kurulur ve
+ekranda gösterilen kişiye özel kanala abone olunur. Mesaj gelince o kanala içeriksiz bir bildirim ("Melih: yeni mesaj") gider.
+Art arda mesajlarda 30 saniyede en fazla bir bildirim gönderilir; aramalar ve dürtmeler her zaman bildirilir.
+
 ## Gizlilik
 - Site arama motorlarına kapalı (`noindex`, `robots.txt`).
 - `index.html` içindeki `LOCK` doluysa site sadece o koda uyan oda şifresiyle açılır. Kod, menüdeki "🔒 Kilit kodu" ile üretilir; şifrenin kendisi değil, ondan türetilmiş tek yönlü bir özettir.

@@ -157,6 +157,20 @@
   #lockScreen button { display: block; width: 240px; margin: 0 auto 10px; }
   #lockScreen .alt { background: var(--chip); color: var(--text); }
   #lockPassWrap { width: 240px; margin: 12px auto 0; }
+  .sheet { width: 100%; max-width: 400px; background: var(--panel); border-radius: 20px; padding: 22px 20px; max-height: 90vh; overflow-y: auto; }
+  .sheet h2 { margin: 0 0 6px; font-size: 19px; }
+  .sheet p, .sheet li { font-size: 14px; color: var(--muted); }
+  .sheet ol { padding-left: 20px; margin: 10px 0 14px; }
+  .sheet li { margin-bottom: 8px; }
+  .sheet li b { color: var(--text); }
+  .code-row { display: flex; gap: 8px; margin: 6px 0; }
+  .code-row code { flex: 1; min-width: 0; background: var(--chip); color: var(--text); padding: 9px 10px; border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; }
+  .code-row button { padding: 8px 12px; }
+  .sheet .row { display: flex; gap: 8px; margin-top: 10px; }
+  .sheet .row button { flex: 1; }
+  .sheet .alt { background: var(--chip); color: var(--text); }
+  .switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--chip); padding: 12px 14px; border-radius: 12px; margin: 8px 0; font-weight: 600; }
+  .switch input { width: 22px; height: 22px; }
   #viewer img { max-width: 100%; max-height: 90vh; border-radius: 8px; }
   #toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--text); color: var(--panel); padding: 10px 14px; border-radius: 12px; font-size: 13px; z-index: 20; max-width: calc(100% - 32px); text-align: center; }
 </style>
@@ -187,6 +201,7 @@
     <div id="menu" class="hidden">
       <button id="mSearch">🔍 Mesajlarda ara</button>
       <button id="mNudge">👋 Dürt</button>
+      <button id="mPush">🔔 Telefon bildirimleri</button>
       <button id="mFace" class="hidden">🙂 Face ID kilidi: Kapalı</button>
       <button id="mLock" class="hidden">🔒 Kilit kodu</button>
       <button id="mLogout">🚪 Çıkış</button>
@@ -239,6 +254,23 @@
     </form>
   </div>
 </div>
+<div id="pushUI" class="overlay hidden">
+  <div class="sheet">
+    <h2>🔔 Telefon bildirimleri</h2>
+    <p>Uygulama kapalıyken ya da telefon cepteyken de mesaj gelince bildirim almak için:</p>
+    <ol>
+      <li>App Store'dan ücretsiz <b>ntfy</b> uygulamasını indir. <a href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">App Store'da aç</a></li>
+      <li>ntfy'yi aç, sağ üstteki <b>+</b>'ya bas. <b>Topic name</b> kısmına bu kodu yapıştır ve <b>Subscribe</b>'a bas:
+        <div class="code-row"><code id="pushTopic"></code><button type="button" id="pushCopy">Kopyala</button></div>
+      </li>
+      <li>ntfy bildirim izni isterse <b>İzin ver</b>'e bas.</li>
+      <li>Aşağıdaki anahtarı aç ve <b>Test bildirimi</b> gönder.</li>
+    </ol>
+    <label class="switch">Bildirimler bu telefona gelsin <input type="checkbox" id="pushOn"></label>
+    <p style="font-size:12px">Bildirimde mesajın içeriği yazmaz, sadece kimden geldiği yazar. Bu kodu kimseyle paylaşma.</p>
+    <div class="row"><button type="button" class="alt" id="pushTest">Test bildirimi</button><button type="button" id="pushClose">Tamam</button></div>
+  </div>
+</div>
 <div id="viewer" class="overlay hidden"><img alt=""></div>
 <div id="toast" class="hidden"></div>
 <audio id="remoteAudio" autoplay playsinline></audio>
@@ -270,6 +302,7 @@
 
   let key, topic, me, es;
   let history = [], seen = new Set(), lastId = null, peerSeenT = 0, peerName = "";
+  let pushTopic = "", pushTargets = {}, peerActiveAt = 0, lastPushT = 0;
   let replyTo = null, editing = null, activeUid = null, sentSeenT = 0, query = "";
 
   // ---------- Şifreleme ----------
@@ -280,6 +313,8 @@
   async function setup(pass) {
     const h = await crypto.subtle.digest("SHA-256", enc.encode(APP_SALT + ":topic:" + pass));
     topic = "sohbet_" + [...new Uint8Array(h)].slice(0, 16).map(b => b.toString(16).padStart(2, "0")).join("");
+    const hn = await crypto.subtle.digest("SHA-256", enc.encode(APP_SALT + ":notify:" + pass + ":" + cid));
+    pushTopic = "sohbet_n_" + [...new Uint8Array(hn)].slice(0, 12).map(b => b.toString(16).padStart(2, "0")).join("");
     const base = await crypto.subtle.importKey("raw", enc.encode(pass), "PBKDF2", false, ["deriveKey"]);
     key = await crypto.subtle.deriveKey(
       { name: "PBKDF2", salt: enc.encode(APP_SALT), iterations: 200000, hash: "SHA-256" },
@@ -489,7 +524,7 @@
 
   // ---------- Geçmiş ----------
   const hKey = () => "sohbet:h:" + topic;
-  function save() { store.set(hKey(), { history: history.filter(m => !m.pending).slice(-2000), lastId, peerSeenT, peerName }); }
+  function save() { store.set(hKey(), { history: history.filter(m => !m.pending).slice(-2000), lastId, peerSeenT, peerName, pushTargets }); }
   function addMsg(m) {
     if (seen.has(m.uid)) {
       const ex = history.find(x => x.uid === m.uid);
@@ -506,6 +541,13 @@
     let m; try { m = await decrypt(data.message); } catch { return; } // başka şifre — yok say
     if (!m || typeof m.from !== "string") return;
     const type = m.type || "msg";
+    // Karşı taraf sohbeti şu an okuyorsa (az önce "görüldü" gönderdiyse) bildirim atma
+    if (type === "seen" && m.cid !== cid && Date.now() - m.t < 30000) peerActiveAt = Date.now();
+    if (type === "push") {
+      if (m.cid === cid || typeof m.topic !== "string" || !/^sohbet_n_[0-9a-f]{24}$/.test(m.topic)) return;
+      if (m.on) pushTargets[m.cid] = m.topic; else delete pushTargets[m.cid];
+      save(); return;
+    }
     const base = { uid: m.uid, cid: m.cid, from: m.from, t: m.t, replyTo: m.replyTo || null };
     if (type === "msg" && typeof m.text === "string") addMsg({ ...base, type: "msg", text: m.text });
     else if (type === "img" && data.attachment?.url) addMsg({ ...base, type: "img", att: data.attachment.url });
@@ -605,6 +647,43 @@
     if (!r.ok) throw new Error(r.status === 413 ? "Dosya çok büyük" : r.status === 429 ? "Sınıra ulaşıldı, biraz bekle" : "Sunucu hatası " + r.status);
   }
 
+  // ---------- Telefon bildirimleri (ntfy uygulaması) ----------
+  // Karşı taraf ntfy uygulamasında kendine özel bir kanala abone olur; mesaj atınca o kanala
+  // içeriksiz bir bildirim ("Melih: yeni mesaj") gönderilir.
+  const PUSH_ON = "sohbet:push:on";
+  function pushNotify(kind, force) {
+    const targets = [...new Set(Object.values(pushTargets))]; if (!targets.length) return;
+    const now = Date.now();
+    if (!force && (now - lastPushT < 30000 || now - peerActiveAt < 15000)) return; // karşı taraf zaten sohbette
+    lastPushT = now;
+    const text = { msg: `💬 ${me}: yeni mesaj`, img: `📷 ${me} fotoğraf gönderdi`, voice: `🎤 ${me} sesli mesaj gönderdi`,
+      nudge: `👋 ${me} seni dürttü`, call: `📞 ${me} seni arıyor`, video: `📹 ${me} seni görüntülü arıyor`, test: "✅ Bildirimler çalışıyor" }[kind];
+    const site = location.origin + location.pathname;
+    const q = `title=${encodeURIComponent("Sohbet")}&click=${encodeURIComponent(site)}&tags=speech_balloon&priority=${force ? 5 : 4}`;
+    for (const t of targets) fetch(`${RELAY}/${t}?${q}`, { method: "POST", body: text }).catch(() => {});
+  }
+  function announcePush(on) {
+    store.set("sohbet:push:ann:" + topic, Date.now());
+    return publish({ type: "push", topic: pushTopic, on });
+  }
+  function openPush() {
+    $("menu").classList.add("hidden");
+    $("pushTopic").textContent = pushTopic; $("pushOn").checked = !!store.get(PUSH_ON, false);
+    $("pushUI").classList.remove("hidden");
+  }
+  $("mPush").addEventListener("click", openPush);
+  $("pushClose").addEventListener("click", () => $("pushUI").classList.add("hidden"));
+  $("pushCopy").addEventListener("click", () => { navigator.clipboard?.writeText(pushTopic).then(() => toast("Kopyalandı"), () => {}); });
+  $("pushOn").addEventListener("change", async (e) => {
+    const on = e.target.checked;
+    try { await announcePush(on); store.set(PUSH_ON, on); toast(on ? "🔔 Bildirimler açıldı" : "Bildirimler kapatıldı"); }
+    catch (err) { e.target.checked = !on; alert("Ayarlanamadı: " + err.message); }
+  });
+  $("pushTest").addEventListener("click", () => {
+    fetch(`${RELAY}/${pushTopic}?title=Sohbet&tags=white_check_mark`, { method: "POST", body: "✅ Bildirimler çalışıyor" })
+      .then(r => toast(r.ok ? "Test bildirimi gönderildi — telefonuna düştü mü?" : "Gönderilemedi (" + r.status + ")"), () => toast("Gönderilemedi"));
+  });
+
   async function sendText(text) {
     if (editing) {
       const m = history.find(x => x.uid === editing); const t = Date.now(); cancelEdit();
@@ -616,7 +695,7 @@
     }
     const m = { type: "msg", uid: uuid(), cid, from: me, text, t: Date.now(), replyTo };
     cancelReply(); addMsg({ ...m, pending: true });
-    try { await publish(m); }
+    try { await publish(m); pushNotify("msg"); }
     catch (e) {
       history = history.filter(x => x.uid !== m.uid); seen.delete(m.uid); render();
       $("text").value = text; syncComposer(); alert("Mesaj gönderilemedi: " + e.message);
@@ -631,7 +710,7 @@
       if (!blob) throw new Error("Fotoğraf okunamadı");
       await idb.put(uid, blob);
       addMsg({ type: "img", uid, cid, from: me, t, replyTo: rt, pending: true });
-      await uploadFile(blob, { type: "img", uid, cid, from: me, t, replyTo: rt });
+      await uploadFile(blob, { type: "img", uid, cid, from: me, t, replyTo: rt }); pushNotify("img");
     } catch (e) {
       history = history.filter(x => x.uid !== uid); seen.delete(uid); render();
       alert("Fotoğraf gönderilemedi: " + e.message);
@@ -655,6 +734,7 @@
     if (Date.now() - lastNudge < 10000) { toast("Biraz bekle, az önce dürttün 🙂"); return; }
     lastNudge = Date.now(); const uid = uuid();
     publish({ type: "nudge", uid }).then(() => {
+      pushNotify("nudge", true);
       seen.add(uid); addMsg({ uid: uid + "-me", cid, from: me, type: "sys", text: "👋 Dürttün", t: Date.now() }); shake();
     }).catch(e => alert("Dürtülemedi: " + e.message));
   }
@@ -694,7 +774,7 @@
     const uid = uuid(), t = Date.now(), rt = r.replyTo; cancelReply();
     await idb.put(uid, blob);
     addMsg({ type: "voice", uid, cid, from: me, t, mime, dur, replyTo: rt, pending: true });
-    try { await uploadFile(blob, { type: "voice", uid, cid, from: me, t, mime, dur, replyTo: rt }); }
+    try { await uploadFile(blob, { type: "voice", uid, cid, from: me, t, mime, dur, replyTo: rt }); pushNotify("voice"); }
     catch (e) { history = history.filter(x => x.uid !== uid); seen.delete(uid); render(); alert("Sesli mesaj gönderilemedi: " + e.message); }
   }
   $("micBtn").addEventListener("click", startRecording);
@@ -872,6 +952,7 @@
       await waitIce(call.pc);
       if (!call) return;
       await publish({ type: "call", action: "offer", callId: call.id, video, sdp: call.pc.localDescription.sdp });
+      pushNotify(video ? "video" : "call", true);
       call.timeout = setTimeout(() => { if (call && call.state === "outgoing") { signal("end"); finishCall("Cevap yok"); } }, 45000);
     } catch (e) { finishCall(null); alert("Arama başlatılamadı: " + e.message); }
   }
@@ -1037,7 +1118,7 @@
     $("menu").classList.add("hidden");
     if (!confirm("Çıkış yapılsın mı? (Bu cihazdaki geçmiş kalır)")) return;
     if (call) hangUp();
-    store.del("sohbet:session"); store.del(FACE_KEY); if (es) es.close(); location.reload();
+    store.del("sohbet:session"); store.del(FACE_KEY); if (store.get(PUSH_ON, false)) { announcePush(false).catch(() => {}); store.del(PUSH_ON); } if (es) es.close(); location.reload();
   });
 
   // ---------- Giriş ----------
@@ -1045,11 +1126,13 @@
     me = name.trim();
     await setup(pass);
     const s = store.get(hKey(), {});
-    history = s.history || []; lastId = s.lastId || null; peerSeenT = s.peerSeenT || 0; peerName = s.peerName || "";
+    history = s.history || []; lastId = s.lastId || null; peerSeenT = s.peerSeenT || 0; peerName = s.peerName || ""; pushTargets = s.pushTargets || {};
     sentSeenT = store.get("sohbet:seen:" + topic, 0);
     seen = new Set(history.map(m => m.uid));
     $("login").classList.add("hidden"); $("chat").classList.remove("hidden");
     render(); connect(); scheduleSeen();
+    // Bildirim kaydını ara ara tazele (ntfy geçmişi ~12 saat tutar; yeni cihaz da öğrensin)
+    if (store.get(PUSH_ON, false) && Date.now() - store.get("sohbet:push:ann:" + topic, 0) > 6 * 3600e3) announcePush(true).catch(() => {});
     try { if (Notification.permission === "default") Notification.requestPermission(); } catch {}
   }
 
