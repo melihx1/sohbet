@@ -1374,10 +1374,28 @@
   $("codeCopy").addEventListener("click", () => navigator.clipboard?.writeText($("newCode").textContent).then(() => toast("Kopyalandı"), () => {}));
   $("codeClose").addEventListener("click", () => $("codeUI").classList.add("hidden"));
 
+  // Bu cihazda eski bir odanın geçmişi varsa (ör. şifre değişti, telefon çıkış yaptı) yeni odaya taşı.
+  function adoptOldHistory() {
+    let best = null, bestT = -1;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || !k.startsWith("sohbet:h:") || k === hKey()) continue;
+        const d = store.get(k, null), h = d?.history || [];
+        const t = h.length ? h[h.length - 1].t : 0;
+        if (h.length && t > bestT) { best = { k, d }; bestT = t; }
+      }
+    } catch {}
+    if (!best) return;
+    store.set(hKey(), { ...best.d, lastId: null });
+    store.set("sohbet:seen:" + topic, store.get("sohbet:seen:" + best.k.slice(9), 0));
+  }
+
   // ---------- Giriş ----------
   async function enter(name, pass, v = 1) {
     me = name.trim();
     await setup(pass, v);
+    if (!store.get(hKey(), null)) adoptOldHistory();
     const s = store.get(hKey(), {});
     history = s.history || []; lastId = s.lastId || null; peerSeenT = s.peerSeenT || 0; peerName = s.peerName || ""; pushTargets = s.pushTargets || {}; peerPres = s.peerPres || { on: false, t: 0, last: 0 };
     sentSeenT = store.get("sohbet:seen:" + topic, 0);
