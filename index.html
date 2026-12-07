@@ -214,6 +214,7 @@
       <button id="mPush">🔔 Telefon bildirimleri</button>
       <button id="mPresence">👁️ Çevrimiçi durumum: Görünür</button>
       <button id="mFace" class="hidden">🙂 Face ID kilidi: Kapalı</button>
+      <button id="mRekey">🔑 Oda şifresini değiştir</button>
       <button id="mLock" class="hidden">🔒 Kilit kodu</button>
       <button id="mLogout">🚪 Çıkış</button>
     </div>
@@ -282,6 +283,37 @@
     <div class="row"><button type="button" class="alt" id="pushTest">Test bildirimi</button><button type="button" id="pushClose">Tamam</button></div>
   </div>
 </div>
+<div id="keyUI" class="overlay hidden">
+  <form class="sheet" id="keyForm" autocomplete="off">
+    <h2>🔑 Oda şifresini değiştir</h2>
+    <p>Yeni şifre en az 12 karakter olmalı. En iyisi birkaç rastgele kelime — <b>🎲 Öner</b>'e basabilirsin. Geçmişiniz kaybolmaz; arkadaşından yeni şifreyi girmesi istenir.</p>
+    <label for="newPass">Yeni şifre</label>
+    <div class="code-row"><input id="newPass" type="text" autocapitalize="off" autocorrect="off" spellcheck="false"><button type="button" class="alt" id="suggestBtn">🎲 Öner</button></div>
+    <div id="strength" style="font-size:12px;min-height:1.2em"></div>
+    <label for="newPass2">Yeni şifre (tekrar)</label>
+    <input id="newPass2" type="text" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <p style="font-size:12px;margin-top:10px">Yeni şifreyi arkadaşına <b>yüz yüze ya da başka bir uygulamadan</b> söyle. Başka hiçbir yerde kullandığın bir şifre olmasın.</p>
+    <div class="err" id="keyErr"></div>
+    <div class="row"><button type="button" class="alt" id="keyCancel">Vazgeç</button><button type="submit" id="keySubmit">Değiştir</button></div>
+  </form>
+</div>
+<div id="rekeyUI" class="overlay hidden">
+  <form class="sheet" id="rekeyForm" autocomplete="off">
+    <h2>🔑 Oda şifresi değişti</h2>
+    <p id="rekeyText"></p>
+    <input id="rekeyPass" type="text" placeholder="Yeni şifre" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <div class="err" id="rekeyErr"></div>
+    <div class="row"><button type="button" class="alt" id="rekeyLater">Sonra</button><button type="submit" id="rekeySubmit">Devam</button></div>
+  </form>
+</div>
+<div id="codeUI" class="overlay hidden">
+  <div class="sheet">
+    <h2>✅ Şifre değişti</h2>
+    <p>Son adım: aşağıdaki <b>yeni kilit kodunu</b> Claude'a gönder, eski kod siteden silinsin. Bu kod şifrenin kendisi değildir.</p>
+    <div class="code-row"><code id="newCode"></code><button type="button" id="codeCopy">Kopyala</button></div>
+    <div class="row"><button type="button" id="codeClose">Tamam</button></div>
+  </div>
+</div>
 <div id="viewer" class="overlay hidden"><img alt=""></div>
 <div id="toast" class="hidden"></div>
 <audio id="remoteAudio" autoplay playsinline></audio>
@@ -294,7 +326,8 @@
   const RELAY = "https://ntfy.sh";
   // Site kilidi: doluysa sadece bu koda uyan oda şifresiyle giriş yapılabilir.
   // Kod, şifrenin kendisi değil; şifreden türetilen tek yönlü bir özettir.
-  const LOCK = "913c729eb4368f28c88f3107966b86b0";
+  // "v2:" ile başlayanlar yeni (daha güçlü) şifre sürümünün kodlarıdır.
+  const LOCKS = ["913c729eb4368f28c88f3107966b86b0"];
   const APP_SALT = "melihx1-sohbet-v1";
   const BIG = "sohbet-big";
   const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }, { urls: "stun:stun.cloudflare.com:3478" }];
@@ -322,20 +355,42 @@
   const unb64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const pipe = async (u8, stream) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(stream)).arrayBuffer());
 
-  async function setup(pass) {
-    const h = await crypto.subtle.digest("SHA-256", enc.encode(APP_SALT + ":topic:" + pass));
-    topic = "sohbet_" + [...new Uint8Array(h)].slice(0, 16).map(b => b.toString(16).padStart(2, "0")).join("");
-    const hn = await crypto.subtle.digest("SHA-256", enc.encode(APP_SALT + ":notify:" + pass + ":" + cid));
-    pushTopic = "sohbet_n_" + [...new Uint8Array(hn)].slice(0, 12).map(b => b.toString(16).padStart(2, "0")).join("");
-    const base = await crypto.subtle.importKey("raw", enc.encode(pass), "PBKDF2", false, ["deriveKey"]);
-    key = await crypto.subtle.deriveKey(
-      { name: "PBKDF2", salt: enc.encode(APP_SALT), iterations: 200000, hash: "SHA-256" },
-      base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-  }
-  async function lockCode(pass) {
+  // Şifre sürümleri:
+  //  v1 (eski): oda adı tek SHA-256, anahtar 200 bin tur PBKDF2.
+  //  v2 (yeni): oda adı, anahtar ve kilit kodu ayrı ayrı 600 bin tur PBKDF2 — deneme-yanılmayı çok yavaşlatır.
+  const KDF2 = 600000;
+  const hex = (u8) => [...u8].map(b => b.toString(16).padStart(2, "0")).join("");
+  async function pbkdf2(pass, salt, iterations, bits = 128) {
     const base = await crypto.subtle.importKey("raw", enc.encode(pass), "PBKDF2", false, ["deriveBits"]);
-    const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: enc.encode(APP_SALT + ":lock"), iterations: 300000, hash: "SHA-256" }, base, 128);
-    return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, "0")).join("");
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: enc.encode(salt), iterations, hash: "SHA-256" }, base, bits));
+  }
+  async function setup(pass, v = 1) {
+    // Bildirim kanalı cihaza sabittir; şifre değişse de ntfy aboneliği bozulmaz.
+    pushTopic = store.get("sohbet:pushTopic", "");
+    if (!pushTopic) {
+      const hn = await crypto.subtle.digest("SHA-256", enc.encode(APP_SALT + ":notify:" + pass + ":" + cid));
+      pushTopic = "sohbet_n_" + hex(new Uint8Array(hn).slice(0, 12)); store.set("sohbet:pushTopic", pushTopic);
+    }
+    const base = await crypto.subtle.importKey("raw", enc.encode(pass), "PBKDF2", false, ["deriveKey"]);
+    if (v === 2) {
+      topic = "sohbet2_" + hex(await pbkdf2(pass, APP_SALT + ":topic2", KDF2));
+      key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: enc.encode(APP_SALT + ":key2"), iterations: KDF2, hash: "SHA-256" },
+        base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    } else {
+      const h = await crypto.subtle.digest("SHA-256", enc.encode(APP_SALT + ":topic:" + pass));
+      topic = "sohbet_" + hex(new Uint8Array(h).slice(0, 16));
+      key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: enc.encode(APP_SALT), iterations: 200000, hash: "SHA-256" },
+        base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    }
+  }
+  async function codeFor(pass, v) {
+    return v === 2 ? "v2:" + hex(await pbkdf2(pass, APP_SALT + ":lock2", KDF2)) : hex(await pbkdf2(pass, APP_SALT + ":lock", 300000));
+  }
+  const codeAllowed = (c) => !LOCKS.length || LOCKS.includes(c) || store.get("sohbet:trusted", []).includes(c);
+  async function versionFor(pass) {
+    if (!LOCKS.length) return 1;
+    for (const v of [2, 1]) if (codeAllowed(await codeFor(pass, v))) return v;
+    return 0;
   }
   async function sealBytes(u8) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -610,6 +665,12 @@
     // Karşı taraf sohbeti şu an okuyorsa (az önce "görüldü" gönderdiyse) bildirim atma
     if (type === "seen" && m.cid !== cid && Date.now() - m.t < 30000) peerActiveAt = Date.now();
     if (m.cid && m.cid !== cid && typeof m.t === "number" && m.t > peerPres.last && m.t <= Date.now() + 60000) { peerPres.last = m.t; peerName = m.from; }
+    if (type === "rekey") {
+      if (m.cid === cid || typeof m.code !== "string" || !m.code.startsWith("v2:") || Date.now() - m.t > 24 * 3600e3) return;
+      if (store.get("sohbet:trusted", []).includes(m.code)) return;
+      store.set("sohbet:rekey:" + topic, { code: m.code, from: m.from, t: m.t });
+      showRekeyPrompt(); return;
+    }
     if (type === "typing") {
       if (m.cid !== cid && Date.now() - m.t < 8000) { peerPres.on = true; peerPres.t = Math.max(peerPres.t, m.t); setPeerTyping(true); }
       return;
@@ -1214,10 +1275,10 @@
   document.addEventListener("click", (e) => { if (!$("menu").contains(e.target)) $("menu").classList.add("hidden"); });
   $("mSearch").addEventListener("click", () => { $("menu").classList.add("hidden"); openSearch(); });
   $("mNudge").addEventListener("click", () => { $("menu").classList.add("hidden"); nudge(); });
-  if (!LOCK) $("mLock").classList.remove("hidden");
+  if (!LOCKS.length) $("mLock").classList.remove("hidden");
   $("mLock").addEventListener("click", async () => {
     $("menu").classList.add("hidden");
-    const code = await lockCode(store.get("sohbet:session", {}).pass || "");
+    const ss = store.get("sohbet:session", {}); const code = await codeFor(ss.pass || "", ss.v || 1);
     try { await navigator.clipboard.writeText(code); } catch {}
     prompt("Kilit kodun (kopyalandı). Bunu Claude'a gönder; site sadece sizin şifrenizle açılır hale gelir.\n\nBu kod şifrenin kendisi değildir.", code);
   });
@@ -1228,10 +1289,95 @@
     store.del("sohbet:session"); store.del(FACE_KEY); if (store.get(PUSH_ON, false)) { announcePush(false).catch(() => {}); store.del(PUSH_ON); } if (es) es.close(); location.reload();
   });
 
+  // ---------- Oda şifresini değiştirme ----------
+  const WORDS = ("elma armut kiraz limon portakal karpuz kavun incir nar ayva erik dut zeytin ceviz findik badem kestane " +
+    "kedi kopek kus balik aslan kaplan zebra zurafa ayi kurt tilki tavsan sincap baykus kartal marti yunus balina " +
+    "deniz nehir dere gol dag tepe vadi orman cicek yaprak agac kum tas kaya bulut yagmur kar ruzgar firtina gunes ay yildiz " +
+    "masa sandalye kapi pencere lamba kitap kalem defter canta bavul sise bardak tabak kasik catal tava saat ayna yastik " +
+    "tren otobus gemi ucak bisiklet araba tekne roket kopru yol kule kale saray cami okul pazar bahce sokak meydan liman " +
+    "kirmizi mavi yesil sari mor turuncu beyaz siyah gri pembe altin gumus bakir " +
+    "simit pide borek baklava lokum kahve cay ayran corba pilav kebap dolma helva " +
+    "gitar davul flut keman piyano zil " +
+    "hizli yavas buyuk kucuk sicak soguk tatli eski yeni uzun kisa").split(" ").filter(Boolean);
+  function suggestPass() {
+    const r = crypto.getRandomValues(new Uint32Array(5));
+    const w = [0, 1, 2, 3].map(i => WORDS[r[i] % WORDS.length]);
+    return w.join("-") + "-" + String(r[4] % 10000).padStart(4, "0");
+  }
+  function strengthOf(p) {
+    if (p.length < 12) return ["❌ Çok kısa (en az 12)", "var(--danger)"];
+    const classes = [/[a-zçğıöşü]/, /[A-ZÇĞİÖŞÜ]/, /\d/, /[^\wçğıöşüÇĞİÖŞÜ]/].filter(r => r.test(p)).length;
+    if (p.length >= 20 || (p.length >= 16 && classes >= 3)) return ["💪 Güçlü", "var(--ok)"];
+    return ["👍 İdare eder — biraz daha uzatabilirsin", "var(--muted)"];
+  }
+  function showStrength() { const [t, c] = strengthOf($("newPass").value); $("strength").textContent = $("newPass").value ? t : ""; $("strength").style.color = c; }
+  $("newPass").addEventListener("input", showStrength);
+  $("suggestBtn").addEventListener("click", () => { const p = suggestPass(); $("newPass").value = p; $("newPass2").value = p; $("keyErr").textContent = ""; showStrength(); });
+  $("mRekey").addEventListener("click", () => {
+    $("menu").classList.add("hidden");
+    $("newPass").value = ""; $("newPass2").value = ""; $("keyErr").textContent = ""; showStrength();
+    $("keyUI").classList.remove("hidden");
+  });
+  $("keyCancel").addEventListener("click", () => $("keyUI").classList.add("hidden"));
+
+  async function migrateTo(newPass, code) {
+    // Yerel geçmişi yeni odaya taşı, oturumu güncelle, yeniden başlat.
+    const snap = store.get(hKey(), {}), oldSeen = store.get("sohbet:seen:" + topic, 0), oldTopic = topic;
+    const trusted = store.get("sohbet:trusted", []); if (!trusted.includes(code)) trusted.push(code); store.set("sohbet:trusted", trusted);
+    const ss = store.get("sohbet:session", {});
+    if (es) es.close();
+    sendPresence("off", true);
+    await setup(newPass, 2);
+    if (!store.get(hKey(), null)) store.set(hKey(), { ...snap, lastId: null });
+    store.set("sohbet:seen:" + topic, oldSeen);
+    store.del("sohbet:rekey:" + oldTopic);
+    store.set("sohbet:session", { name: ss.name, pass: newPass, v: 2 });
+    try { sessionStorage.setItem("sohbet:skipLock", "1"); } catch {}
+    location.reload();
+  }
+  $("keyForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const p = $("newPass").value, p2 = $("newPass2").value, err = $("keyErr");
+    if (p.length < 12) { err.textContent = "Şifre en az 12 karakter olmalı."; return; }
+    if (p !== p2) { err.textContent = "İki şifre aynı değil."; return; }
+    if (p === store.get("sohbet:session", {}).pass) { err.textContent = "Yeni şifre eskisiyle aynı olamaz."; return; }
+    const btn = $("keySubmit"); btn.disabled = true; btn.textContent = "Hazırlanıyor…"; err.textContent = "";
+    try {
+      const code = await codeFor(p, 2);
+      // Arkadaşına eski odadan haber ver (yeni şifre gönderilmez, sadece doğrulama kodu).
+      await publish({ type: "rekey", code });
+      store.set("sohbet:showCode", code);
+      await migrateTo(p, code);
+    } catch (ex) { err.textContent = "Olmadı: " + ex.message; btn.disabled = false; btn.textContent = "Değiştir"; }
+  });
+
+  function showRekeyPrompt() {
+    const r = store.get("sohbet:rekey:" + topic, null); if (!r) return;
+    $("rekeyText").textContent = `${r.from} oda şifresini değiştirdi. Sohbete devam etmek için ondan öğrendiğin yeni şifreyi gir.`;
+    $("rekeyErr").textContent = ""; $("rekeyPass").value = "";
+    $("rekeyUI").classList.remove("hidden");
+  }
+  $("rekeyLater").addEventListener("click", () => $("rekeyUI").classList.add("hidden"));
+  $("rekeyForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const r = store.get("sohbet:rekey:" + topic, null); if (!r) return;
+    const btn = $("rekeySubmit"); btn.disabled = true; btn.textContent = "Kontrol ediliyor…";
+    const p = $("rekeyPass").value;
+    if ((await codeFor(p, 2)) !== r.code) { btn.disabled = false; btn.textContent = "Devam"; $("rekeyErr").textContent = "Şifre yanlış."; return; }
+    await migrateTo(p, r.code);
+  });
+  function afterEnter() {
+    const code = store.get("sohbet:showCode", null);
+    if (code) { store.del("sohbet:showCode"); $("newCode").textContent = code; $("codeUI").classList.remove("hidden"); }
+    showRekeyPrompt();
+  }
+  $("codeCopy").addEventListener("click", () => navigator.clipboard?.writeText($("newCode").textContent).then(() => toast("Kopyalandı"), () => {}));
+  $("codeClose").addEventListener("click", () => $("codeUI").classList.add("hidden"));
+
   // ---------- Giriş ----------
-  async function enter(name, pass) {
+  async function enter(name, pass, v = 1) {
     me = name.trim();
-    await setup(pass);
+    await setup(pass, v);
     const s = store.get(hKey(), {});
     history = s.history || []; lastId = s.lastId || null; peerSeenT = s.peerSeenT || 0; peerName = s.peerName || ""; pushTargets = s.pushTargets || {}; peerPres = s.peerPres || { on: false, t: 0, last: 0 };
     sentSeenT = store.get("sohbet:seen:" + topic, 0);
@@ -1250,11 +1396,11 @@
     if (pass.length < 6) { $("loginErr").textContent = "Şifre en az 6 karakter olmalı."; return; }
     try { audio().resume?.(); } catch {}
     const btn = $("loginForm").querySelector("button"); btn.disabled = true; btn.textContent = "Kontrol ediliyor…";
-    const ok = !LOCK || (await lockCode(pass)) === LOCK;
+    const v = await versionFor(pass);
     btn.disabled = false; btn.textContent = "Gir";
-    if (!ok) { $("loginErr").textContent = "🔒 Bu site özel. Şifre yanlış."; $("pass").value = ""; return; }
-    store.set("sohbet:session", { name, pass });
-    try { await enter(name, pass); } catch (err) { $("loginErr").textContent = "Hata: " + err.message; }
+    if (!v) { $("loginErr").textContent = "🔒 Bu site özel. Şifre yanlış."; $("pass").value = ""; return; }
+    store.set("sohbet:session", { name, pass, v });
+    try { await enter(name, pass, v); afterEnter(); } catch (err) { $("loginErr").textContent = "Hata: " + err.message; }
   });
 
   // ---------- Yazma alanı ----------
@@ -1284,9 +1430,12 @@
   if (sess) {
     $("name").value = sess.name;
     (async () => {
-      if (LOCK && (await lockCode(sess.pass)) !== LOCK) { store.del("sohbet:session"); return; }
-      if (store.get(FACE_KEY, null)) lockApp();
-      await enter(sess.name, sess.pass);
+      const v = sess.v || 1;
+      if (LOCKS.length && !codeAllowed(await codeFor(sess.pass, v))) { store.del("sohbet:session"); return; }
+      let skip = false; try { skip = sessionStorage.getItem("sohbet:skipLock") === "1"; sessionStorage.removeItem("sohbet:skipLock"); } catch {}
+      if (store.get(FACE_KEY, null) && !skip) lockApp();
+      await enter(sess.name, sess.pass, v);
+      afterEnter();
     })().catch(() => {});
   }
 })();

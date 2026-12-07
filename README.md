@@ -32,7 +32,8 @@ Her mesaj için bildirim gider; karşı taraf o anda sohbeti okuyorsa gönderilm
 
 ## Gizlilik
 - Site arama motorlarına kapalı (`noindex`, `robots.txt`).
-- `index.html` içindeki `LOCK` doluysa site sadece o koda uyan oda şifresiyle açılır. Kod, menüdeki "🔒 Kilit kodu" ile üretilir; şifrenin kendisi değil, ondan türetilmiş tek yönlü bir özettir.
+- Oda şifresi menüden değiştirilebilir (🔑). Yeni şifreler "v2" olarak korunur: oda adı, şifreleme anahtarı ve kilit kodu ayrı ayrı 600 bin tur PBKDF2 ile türetilir, bu da deneme-yanılmayı çok yavaşlatır.
+- `index.html` içindeki `LOCKS` doluysa site sadece o koda uyan oda şifresiyle açılır. Kod, menüdeki "🔒 Kilit kodu" ile üretilir; şifrenin kendisi değil, ondan türetilmiş tek yönlü bir özettir.
 
 - 🙂 **Face ID kilidi** (⋮ menüsü): açıkken uygulama açılışta ve 30 saniyeden uzun arka planda kalınca Face ID ister. Yedek olarak oda şifresiyle açılır.
 
