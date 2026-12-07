@@ -6,6 +6,13 @@
 <meta name="theme-color" content="#0f1720">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sohbet">
 <title>Sohbet</title>
 <style>
   :root {
@@ -80,7 +87,59 @@
   #searchBar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border); }
   #searchBar input { padding: 8px 12px; border-radius: 20px; }
 
-  #messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+  #messages { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 16px; display: flex; flex-direction: column; gap: 6px; background: var(--chat-bg, var(--bg)); background-attachment: local; }
+  .msg { position: relative; touch-action: pan-y; }
+  .swipe-ico { position: absolute; left: -34px; top: 50%; transform: translateY(-50%); font-size: 18px; opacity: 0; pointer-events: none; }
+  .msg.me .swipe-ico { left: auto; right: calc(100% + 10px); }
+  #pinBar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--border); cursor: pointer; font-size: 13px; }
+  #pinBar .pt { flex: 1; min-width: 0; border-left: 3px solid var(--accent); padding-left: 8px; }
+  #pinBar .pt b { display: block; color: var(--accent); font-size: 12px; }
+  #pinBar .pt span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+  #pinBar .pc { color: var(--muted); font-size: 12px; }
+  .bubble.video { padding: 4px; }
+  .bubble.video video { display: block; max-width: min(260px, 62vw); max-height: 340px; border-radius: 12px; background: #000; }
+  .bubble.file { display: flex; align-items: center; gap: 10px; min-width: 200px; }
+  .bubble.file .fi { font-size: 28px; }
+  .bubble.file .fn { font-weight: 600; overflow-wrap: anywhere; }
+  .bubble.file .fs { font-size: 12px; opacity: .8; }
+  .bubble.loc { padding: 4px; width: min(260px, 66vw); }
+  .map { position: relative; height: 140px; border-radius: 12px; overflow: hidden; background: var(--chip); }
+  .map img { position: absolute; width: 256px; height: 256px; max-width: none; }
+  .map .pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -100%); font-size: 28px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.4)); }
+  .map .attr { position: absolute; right: 4px; bottom: 2px; font-size: 9px; background: rgba(255,255,255,.75); color: #333; padding: 0 3px; border-radius: 3px; }
+  .loc-info { padding: 6px 8px 4px; font-size: 13px; }
+  .loc-info a { font-weight: 600; }
+  .attach-menu { position: absolute; left: 10px; bottom: calc(100% + 6px); background: var(--panel); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.18); overflow: hidden; z-index: 4; min-width: 210px; }
+  .attach-menu button { display: block; width: 100%; text-align: left; background: transparent; color: var(--text); border-radius: 0; font-weight: 500; padding: 12px 16px; }
+  .attach-menu button:hover { background: var(--chip); }
+  form#composer { position: relative; }
+  .sheet-list button.item { display: block; width: 100%; text-align: left; background: var(--chip); color: var(--text); margin-bottom: 8px; font-weight: 500; }
+  .theme-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0; }
+  .theme-card { border: 2px solid transparent; border-radius: 14px; padding: 0; overflow: hidden; background: transparent; color: inherit; font-weight: 600; font-size: 12px; }
+  .theme-card.sel { border-color: var(--accent); }
+  .theme-card .pv { height: 74px; padding: 8px; display: flex; flex-direction: column; gap: 5px; justify-content: center; }
+  .theme-card .pv i { display: block; height: 12px; border-radius: 6px; width: 60%; }
+  .theme-card .pv i.r { align-self: flex-end; }
+  .theme-card .nm { padding: 5px 0 6px; background: var(--chip); color: var(--text); }
+  #galleryUI { padding: 0; place-items: stretch; }
+  #galleryUI .gwrap { background: var(--bg); display: flex; flex-direction: column; height: 100%; width: 100%; }
+  #galleryUI .ghead { display: flex; align-items: center; gap: 8px; padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top)); background: var(--panel); border-bottom: 1px solid var(--border); }
+  #galleryUI .ghead b { flex: 1; font-size: 17px; }
+  .gtabs { display: flex; gap: 6px; padding: 10px 12px; background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; }
+  .gtabs button { background: var(--chip); color: var(--text); padding: 7px 12px; border-radius: 999px; font-size: 13px; white-space: nowrap; }
+  .gtabs button.sel { background: var(--accent); color: #fff; }
+  .gbody { flex: 1; overflow-y: auto; padding: 10px 12px max(12px, env(safe-area-inset-bottom)); }
+  .ggrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .ggrid .cell { position: relative; aspect-ratio: 1; background: var(--chip); border-radius: 6px; overflow: hidden; cursor: pointer; }
+  .ggrid .cell img, .ggrid .cell video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ggrid .cell .vb { position: absolute; left: 4px; bottom: 4px; color: #fff; font-size: 12px; text-shadow: 0 1px 2px #000; }
+  .grow { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-bottom: 8px; }
+  .grow .gi { flex: 1; min-width: 0; font-size: 13px; }
+  .grow .gi b { display: block; overflow-wrap: anywhere; }
+  .grow .gi span { color: var(--muted); font-size: 12px; }
+  .grow audio { width: 100%; height: 36px; margin-top: 4px; }
+  .grow button { background: var(--chip); color: var(--text); padding: 7px 10px; font-size: 13px; }
+  #viewer video { max-width: 100%; max-height: 90vh; border-radius: 8px; background: #000; }
   .day, .sys { align-self: center; font-size: 12px; color: var(--muted); margin: 8px 0 2px; text-align: center; }
   .sys { background: var(--chip); color: var(--text); padding: 4px 10px; border-radius: 999px; }
   .msg { max-width: min(80%, 560px); display: flex; flex-direction: column; }
@@ -210,6 +269,10 @@
     <button class="icon-btn" id="menuBtn" title="Menü" aria-label="Menü">⋮</button>
     <div id="menu" class="hidden">
       <button id="mSearch">🔍 Mesajlarda ara</button>
+      <button id="mGallery">🖼️ Medya galerisi</button>
+      <button id="mTheme">🎨 Tema</button>
+      <button id="mInstall">📱 Ana ekrana ekle</button>
+      <button id="mBackup">💾 Yedekle / geri yükle</button>
       <button id="mNudge">👋 Dürt</button>
       <button id="mPush">🔔 Telefon bildirimleri</button>
       <button id="mPresence">👁️ Çevrimiçi durumum: Görünür</button>
@@ -223,14 +286,21 @@
     <input id="searchInput" type="search" placeholder="Mesajlarda ara…" autocomplete="off">
     <button class="text-btn" id="searchClose" aria-label="Aramayı kapat">✕</button>
   </div>
+  <div id="pinBar" class="hidden"><span>📌</span><div class="pt"><b id="pinFrom"></b><span id="pinText"></span></div><span class="pc" id="pinCount"></span></div>
   <div id="messages"></div>
   <div id="replyBar" class="hidden">
     <div class="q"><b id="replyName"></b><span id="replyText"></span></div>
     <button class="text-btn" id="replyCancel" aria-label="İptal">✕</button>
   </div>
   <form id="composer">
-    <button type="button" class="icon-btn" id="photoBtn" title="Fotoğraf gönder" aria-label="Fotoğraf gönder">🖼️</button>
-    <input type="file" id="photoInput" accept="image/*" class="hidden">
+    <button type="button" class="icon-btn" id="photoBtn" title="Ekle" aria-label="Fotoğraf, video, dosya veya konum ekle">📎</button>
+    <input type="file" id="photoInput" accept="image/*,video/*" class="hidden">
+    <input type="file" id="fileInput" class="hidden">
+    <div id="attachMenu" class="attach-menu hidden">
+      <button type="button" id="aMedia">🖼️ Fotoğraf / Video</button>
+      <button type="button" id="aFile">📄 Dosya</button>
+      <button type="button" id="aLoc">📍 Konum</button>
+    </div>
     <textarea id="text" rows="1" placeholder="Mesaj yaz…" maxlength="2000"></textarea>
     <button type="button" id="micBtn" title="Sesli mesaj" aria-label="Sesli mesaj kaydet">🎤</button>
     <button type="submit" id="send" class="hidden">Gönder</button>
@@ -314,7 +384,60 @@
     <div class="row"><button type="button" id="codeClose">Tamam</button></div>
   </div>
 </div>
-<div id="viewer" class="overlay hidden"><img alt=""></div>
+<div id="viewer" class="overlay hidden"><img alt=""><video class="hidden" controls playsinline></video></div>
+<div id="locUI" class="overlay hidden">
+  <div class="sheet sheet-list">
+    <h2>📍 Konum paylaş</h2>
+    <p>Canlı konum sadece uygulama açıkken güncellenir.</p>
+    <button type="button" class="item" data-live="0">📍 Şu anki konumumu gönder</button>
+    <button type="button" class="item" data-live="15">🟢 Canlı konum · 15 dakika</button>
+    <button type="button" class="item" data-live="60">🟢 Canlı konum · 1 saat</button>
+    <div class="row"><button type="button" class="alt" id="locCancel">Vazgeç</button></div>
+  </div>
+</div>
+<div id="themeUI" class="overlay hidden">
+  <div class="sheet">
+    <h2>🎨 Tema</h2>
+    <p>Tema sadece bu telefonda değişir.</p>
+    <div class="theme-grid" id="themeGrid"></div>
+    <div class="row"><button type="button" id="themeClose">Tamam</button></div>
+  </div>
+</div>
+<div id="installUI" class="overlay hidden">
+  <div class="sheet">
+    <h2>📱 Ana ekrana ekle</h2>
+    <p>Sohbet ana ekranda kendi ikonuyla, adres çubuğu olmadan uygulama gibi açılır.</p>
+    <ol>
+      <li><b>Önce yedek al:</b> iPhone, ana ekrandaki uygulamaya Safari'deki geçmişi vermez. Aşağıdan <b>💾 Yedeği kaydet</b> → <b>Dosyalara Kaydet</b>.</li>
+      <li>Safari'de alttaki <b>Paylaş</b> (□↑) butonuna bas → <b>Ana Ekrana Ekle</b> → <b>Ekle</b>.</li>
+      <li>Ana ekrandaki <b>Sohbet</b>'i aç, adın ve şifrenle gir.</li>
+      <li>⋮ → <b>💾 Yedekle / geri yükle</b> → <b>Yedeği yükle</b> → kaydettiğin dosyayı seç. Geçmişin, bildirim ve Face ID ayarların geri gelir.</li>
+    </ol>
+    <div class="row"><button type="button" class="alt" id="installBackup">💾 Yedeği kaydet</button><button type="button" id="installClose">Tamam</button></div>
+  </div>
+</div>
+<div id="backupUI" class="overlay hidden">
+  <div class="sheet">
+    <h2>💾 Yedekle / geri yükle</h2>
+    <p>Yedek; mesajları, fotoğrafları, sesli mesajları, videoları ve ayarları içerir. Oda şifrenle şifrelenir — şifreyi bilmeyen açamaz.</p>
+    <input type="file" id="restoreInput" class="hidden" accept=".sohbet,application/octet-stream,*/*">
+    <div id="backupStatus" style="font-size:13px;min-height:1.2em;margin:8px 0"></div>
+    <div class="row"><button type="button" id="backupSave">💾 Yedeği kaydet</button><button type="button" class="alt" id="backupLoad">📥 Yedeği yükle</button></div>
+    <div class="row"><button type="button" class="alt" id="backupClose">Kapat</button></div>
+  </div>
+</div>
+<div id="galleryUI" class="overlay hidden">
+  <div class="gwrap">
+    <div class="ghead"><b>🖼️ Medya galerisi</b><button type="button" class="text-btn" id="galleryClose">✕</button></div>
+    <div class="gtabs" id="gtabs">
+      <button type="button" data-tab="media" class="sel">Fotoğraf & Video</button>
+      <button type="button" data-tab="voice">Sesli</button>
+      <button type="button" data-tab="file">Dosyalar</button>
+      <button type="button" data-tab="loc">Konumlar</button>
+    </div>
+    <div class="gbody" id="gbody"></div>
+  </div>
+</div>
 <div id="toast" class="hidden"></div>
 <audio id="remoteAudio" autoplay playsinline></audio>
 
@@ -346,6 +469,7 @@
 
   let key, topic, me, es;
   let history = [], seen = new Set(), lastId = null, peerSeenT = 0, peerName = "";
+  let pinned = [], pinIdx = 0, liveLoc = null;
   let connected = false, peerPres = { on: false, t: 0, last: 0 };
   let pushTopic = "", pushTargets = {}, peerActiveAt = 0, lastPushT = 0;
   let replyTo = null, editing = null, activeUid = null, sentSeenT = 0, query = "";
@@ -459,10 +583,13 @@
   const fmtDay = (t) => new Date(t).toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long" });
   const fmtDur = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   const isMine = (m) => m.cid ? m.cid === cid : m.from === me;
-  const isChat = (m) => m.type === "msg" || m.type === "img" || m.type === "voice";
+  const CHAT_TYPES = ["msg", "img", "voice", "video", "file", "loc"];
+  const isChat = (m) => CHAT_TYPES.includes(m.type);
+  const fmtSize = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
   const isSys = (m) => m.type === "call" || m.type === "sys";
   const lower = (s) => s.toLocaleLowerCase("tr-TR");
-  const snippet = (m) => !m ? "Mesaj bulunamadı" : m.deleted ? "🚫 Silinen mesaj" : m.type === "img" ? "📷 Fotoğraf" : m.type === "voice" ? "🎤 Sesli mesaj" : m.text;
+  const snippet = (m) => !m ? "Mesaj bulunamadı" : m.deleted ? "🚫 Silinen mesaj" : m.type === "img" ? "📷 Fotoğraf" : m.type === "voice" ? "🎤 Sesli mesaj"
+    : m.type === "video" ? "🎬 Video" : m.type === "file" ? "📄 " + (m.name || "Dosya") : m.type === "loc" ? (m.live ? "🟢 Canlı konum" : "📍 Konum") : m.text;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   let toastTimer;
   function toast(msg, ms = 3500) { const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("hidden"), ms); }
@@ -502,7 +629,7 @@
       const mine = isMine(m);
       const wrap = el("div", "msg " + (mine ? "me" : "them") + (m.pending ? " pending" : ""));
       wrap.dataset.uid = m.uid;
-      const kind = m.deleted ? " deleted" : m.type === "img" ? " photo" : m.type === "voice" ? " voice" : "";
+      const kind = m.deleted ? " deleted" : ({ img: " photo", voice: " voice", video: " video", file: " file", loc: " loc" }[m.type] || "");
       const b = el("div", "bubble" + kind);
       if (m.replyTo && !m.deleted) {
         const qd = el("div", "quote"); const o = byUid.get(m.replyTo);
@@ -527,13 +654,27 @@
           a.addEventListener("error", () => { a.replaceWith(el("div", "ph", "🎤 Bu tarayıcı bu ses biçimini çalamıyor")); });
           ph.replaceWith(a);
         }).catch(() => { ph.textContent = "🎤 Sesli mesajın süresi dolmuş"; });
+      } else if (m.type === "video") {
+        const ph = el("div", "ph", "🎬 Yükleniyor…"); b.append(ph);
+        loadBlob(m).then(url => {
+          const v = el("video"); v.controls = true; v.playsInline = true; v.preload = "metadata"; v.src = url + "#t=0.1";
+          v.addEventListener("click", (e) => e.stopPropagation());
+          ph.replaceWith(v);
+        }).catch(() => { ph.textContent = "🎬 Videonun süresi dolmuş"; });
+      } else if (m.type === "file") {
+        b.append(el("span", "fi", "📄"));
+        const info = el("div"); info.append(el("div", "fn", m.name || "Dosya"), el("div", "fs", (m.size ? fmtSize(m.size) + " · " : "") + "İndirmek için dokun"));
+        b.append(info);
+      } else if (m.type === "loc") {
+        b.append(locCard(m));
       } else linkify(b, m.text, q);
       b.addEventListener("click", () => {
         if (q) { closeSearch(); jumpTo(m.uid); return; }
         if (m.deleted || m.pending) return;
+        if (m.type === "file" && activeUid !== m.uid) { downloadFile(m); }
         activeUid = activeUid === m.uid ? null : m.uid; render();
       });
-      wrap.append(b);
+      wrap.append(el("span", "swipe-ico", "↩️"), b);
 
       const rs = m.deleted ? [] : Object.values(m.reactions || {}).map(r => r.e).filter(Boolean);
       if (rs.length) { const r = el("div", "reacts"); for (const e of rs) r.append(el("span", null, e)); wrap.append(r); }
@@ -550,6 +691,7 @@
       box.append(wrap); prevKey = key;
     }
     if (!q && peerTyping()) box.append(typingEl());
+    renderPins();
     if (!q && (atBottom || (history.length && isMine(history[history.length - 1])))) box.scrollTop = box.scrollHeight;
   }
   function actionBar(m, mine) {
@@ -558,6 +700,7 @@
     const myR = m.reactions?.[cid]?.e;
     for (const e of REACTIONS) add(e === myR ? "sel" : "", e, () => react(m, e === myR ? "" : e));
     add("txt", "↩ Yanıtla", () => startReply(m));
+    add("txt", pinned.includes(m.uid) ? "📌 Kaldır" : "📌 Sabitle", () => togglePin(m));
     if (m.type === "msg") add("txt", "📋 Kopyala", () => { navigator.clipboard?.writeText(m.text).then(() => toast("Kopyalandı"), () => {}); activeUid = null; render(); });
     if (mine && m.type === "msg") add("txt", "✏️ Düzenle", () => startEdit(m));
     if (mine) add("txt del", "🗑️ Sil", () => deleteMsg(m));
@@ -568,8 +711,17 @@
     if (!n) return; n.scrollIntoView({ behavior: "smooth", block: "center" });
     n.classList.add("flash"); setTimeout(() => n.classList.remove("flash"), 1400);
   }
-  function openViewer(url) { $("viewer").querySelector("img").src = url; $("viewer").classList.remove("hidden"); }
-  $("viewer").addEventListener("click", () => $("viewer").classList.add("hidden"));
+  function openViewer(url, video) {
+    const im = $("viewer").querySelector("img"), vd = $("viewer").querySelector("video");
+    im.classList.toggle("hidden", !!video); vd.classList.toggle("hidden", !video);
+    if (video) { vd.src = url; vd.play().catch(() => {}); } else im.src = url;
+    $("viewer").classList.remove("hidden");
+  }
+  $("viewer").addEventListener("click", (e) => {
+    if (e.target.tagName === "VIDEO") return;
+    const vd = $("viewer").querySelector("video"); vd.pause(); vd.removeAttribute("src");
+    $("viewer").classList.add("hidden");
+  });
   function setStatus(on) { const was = connected; connected = on; renderPresence(); if (on && !was) presenceTick(); }
   function fmtLast(t) {
     const d = new Date(t), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
@@ -645,7 +797,7 @@
 
   // ---------- Geçmiş ----------
   const hKey = () => "sohbet:h:" + topic;
-  function save() { store.set(hKey(), { history: history.filter(m => !m.pending).slice(-2000), lastId, peerSeenT, peerName, pushTargets, peerPres }); }
+  function save() { store.set(hKey(), { history: history.filter(m => !m.pending).slice(-2000), lastId, peerSeenT, peerName, pushTargets, peerPres, pinned }); }
   function addMsg(m) {
     if (seen.has(m.uid)) {
       const ex = history.find(x => x.uid === m.uid);
@@ -688,7 +840,19 @@
     }
     const base = { uid: m.uid, cid: m.cid, from: m.from, t: m.t, replyTo: m.replyTo || null };
     if (type === "msg" && typeof m.text === "string") addMsg({ ...base, type: "msg", text: m.text });
-    else if (type === "img" && data.attachment?.url) addMsg({ ...base, type: "img", att: data.attachment.url });
+    else if (type === "img" && data.attachment?.url) addMsg({ ...base, type: "img", att: data.attachment.url, mime: m.mime });
+    else if ((type === "video" || type === "file") && data.attachment?.url) addMsg({ ...base, type, att: data.attachment.url, mime: m.mime, name: String(m.name || "").slice(0, 200), size: m.size });
+    else if (type === "loc" && isFinite(m.lat) && isFinite(m.lon)) addMsg({ ...base, type: "loc", lat: +m.lat, lon: +m.lon, acc: m.acc, live: m.live || 0, until: m.until || 0, updT: m.t });
+    else if (type === "locupd" || type === "locstop") {
+      const target = history.find(x => x.uid === m.target);
+      if (!target || target.cid !== m.cid || target.type !== "loc") return;
+      if (type === "locstop") target.until = Math.min(target.until || m.t, m.t);
+      else if (m.t > (target.updT || 0) && isFinite(m.lat) && isFinite(m.lon)) { target.lat = +m.lat; target.lon = +m.lon; target.acc = m.acc; target.updT = m.t; }
+      save(); render();
+    } else if (type === "pin") {
+      const target = history.find(x => x.uid === m.target); if (!target) return;
+      applyPin(m.target, !!m.on, m.from, m.uid, m.t);
+    }
     else if (type === "voice" && data.attachment?.url) addMsg({ ...base, type: "voice", att: data.attachment.url, mime: m.mime, dur: m.dur });
     else if (type === "react") {
       const target = history.find(x => x.uid === m.target); if (!target) return;
@@ -795,7 +959,8 @@
     if (!force && now - peerActiveAt < 15000) return; // karşı taraf şu an sohbeti okuyor
     lastPushT = now;
     const text = { msg: `💬 ${me}: yeni mesaj`, img: `📷 ${me} fotoğraf gönderdi`, voice: `🎤 ${me} sesli mesaj gönderdi`,
-      nudge: `👋 ${me} seni dürttü`, call: `📞 ${me} seni arıyor`, video: `📹 ${me} seni görüntülü arıyor`, test: "✅ Bildirimler çalışıyor" }[kind];
+      nudge: `👋 ${me} seni dürttü`, call: `📞 ${me} seni arıyor`, vcall: `📹 ${me} seni görüntülü arıyor`, test: "✅ Bildirimler çalışıyor",
+      video: `🎬 ${me} video gönderdi`, file: `📄 ${me} dosya gönderdi`, loc: `📍 ${me} konum paylaştı` }[kind];
     const site = location.origin + location.pathname;
     const q = `title=${encodeURIComponent("Sohbet")}&click=${encodeURIComponent(site)}&tags=speech_balloon&priority=${force ? 5 : 4}`;
     for (const t of targets) fetch(`${RELAY}/${t}?${q}`, { method: "POST", body: text }).catch(() => {});
@@ -893,6 +1058,7 @@
     mr.start(250);
     $("recBar").classList.remove("hidden");
     for (const id of ["photoBtn", "text", "micBtn", "send"]) $(id).classList.add("hidden");
+    $("attachMenu").classList.add("hidden");
     rec.tick = setInterval(() => {
       const s = (Date.now() - rec.start) / 1000; $("recTime").textContent = fmtDur(s) + "  Kaydediliyor…";
       if (s >= 120) stopRecording(false);
@@ -1090,7 +1256,7 @@
       await waitIce(call.pc);
       if (!call) return;
       await publish({ type: "call", action: "offer", callId: call.id, video, sdp: call.pc.localDescription.sdp });
-      pushNotify(video ? "video" : "call", true);
+      pushNotify(video ? "vcall" : "call", true);
       call.timeout = setTimeout(() => { if (call && call.state === "outgoing") { signal("end"); finishCall("Cevap yok"); } }, 45000);
     } catch (e) { finishCall(null); alert("Arama başlatılamadı: " + e.message); }
   }
@@ -1270,6 +1436,334 @@
     else { sendPresence("off", true); toast("Çevrimiçi durumun gizlendi"); }
   });
 
+  // ---------- Video ve dosya ----------
+  const MAX_FILE = 14.5 * 1024 * 1024; // ntfy.sh ek dosya sınırı 15 MB
+  async function sendFile(file, kind) {
+    if (file.size > MAX_FILE) { alert(`Dosya çok büyük (${fmtSize(file.size)}). En fazla 14 MB gönderilebilir.` + (kind === "video" ? " Videoyu kısaltmayı dene." : "")); return; }
+    const uid = uuid(), t = Date.now(), rt = replyTo, mime = file.type || "application/octet-stream";
+    const name = (file.name || (kind === "video" ? "video" : "dosya")).slice(0, 200);
+    cancelReply();
+    const blob = new Blob([file], { type: mime });
+    await idb.put(uid, blob);
+    const meta = { type: kind, uid, cid, from: me, t, replyTo: rt, mime, name, size: file.size };
+    addMsg({ ...meta, pending: true });
+    try { await uploadFile(blob, meta); pushNotify(kind === "img" ? "img" : kind); }
+    catch (e) { history = history.filter(x => x.uid !== uid); seen.delete(uid); render(); alert("Gönderilemedi: " + e.message); }
+  }
+  async function downloadFile(m) {
+    try {
+      const url = await loadBlob(m);
+      const a = el("a"); a.href = url; a.download = m.name || "dosya"; a.target = "_blank"; a.rel = "noopener";
+      document.body.append(a); a.click(); a.remove();
+    } catch { toast("Dosyanın süresi dolmuş (ntfy ekleri ~3 saat tutar)"); }
+  }
+
+  // ---------- Konum ----------
+  function tileXY(lat, lon, z) {
+    const n = 2 ** z, r = lat * Math.PI / 180;
+    return [(lon + 180) / 360 * n, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n];
+  }
+  function mapView(lat, lon, z = 15, w = 252, h = 140) {
+    const box = el("div", "map");
+    const [xt, yt] = tileXY(lat, lon, z), tx = Math.floor(xt), ty = Math.floor(yt);
+    const ox = w / 2 - (xt - tx) * 256, oy = h / 2 - (yt - ty) * 256;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const left = ox + dx * 256, top = oy + dy * 256;
+      if (left > w || top > h || left + 256 < 0 || top + 256 < 0) continue;
+      const im = new Image(); im.alt = ""; im.loading = "lazy"; im.referrerPolicy = "strict-origin-when-cross-origin";
+      im.src = `https://tile.openstreetmap.org/${z}/${tx + dx}/${ty + dy}.png`;
+      im.style.left = left + "px"; im.style.top = top + "px"; box.append(im);
+    }
+    box.append(el("div", "pin", "📍"), el("div", "attr", "© OpenStreetMap"));
+    return box;
+  }
+  const mapsUrl = (m) => `https://maps.apple.com/?ll=${m.lat},${m.lon}&q=${encodeURIComponent(m.from || "Konum")}`;
+  function locCard(m) {
+    const frag = document.createDocumentFragment();
+    frag.append(mapView(m.lat, m.lon));
+    const info = el("div", "loc-info");
+    const now = Date.now(), live = m.live && m.until > now;
+    if (m.live) info.append(live ? `🟢 Canlı konum · ${Math.ceil((m.until - now) / 60000)} dk kaldı · ${fmtTime(m.updT || m.t)} güncellendi` : `⚪ Canlı konum bitti · son: ${fmtTime(m.updT || m.t)}`);
+    else info.append("📍 Konum" + (m.acc ? ` · ±${Math.round(m.acc)} m` : ""));
+    info.append(el("br"));
+    const a = el("a", null, "Haritalarda aç ↗"); a.href = mapsUrl(m); a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.addEventListener("click", (e) => e.stopPropagation());
+    info.append(a);
+    if (live && isMine(m) && liveLoc?.uid === m.uid) {
+      const stop = el("button", null, "Paylaşımı durdur"); stop.type = "button";
+      stop.style.cssText = "display:block;margin-top:6px;padding:6px 10px;font-size:12px;background:var(--danger)";
+      stop.addEventListener("click", (e) => { e.stopPropagation(); stopLive(); });
+      info.append(stop);
+    }
+    frag.append(info);
+    return frag;
+  }
+  function openLocUI() { if (!navigator.geolocation) { alert("Bu tarayıcı konumu desteklemiyor."); return; } $("locUI").classList.remove("hidden"); }
+  $("locCancel").addEventListener("click", () => $("locUI").classList.add("hidden"));
+  document.querySelectorAll("#locUI [data-live]").forEach(b => b.addEventListener("click", () => { $("locUI").classList.add("hidden"); sendLocation(+b.dataset.live); }));
+  const getPos = () => new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 }));
+  async function sendLocation(liveMin) {
+    toast("📍 Konum alınıyor…", 8000);
+    let pos;
+    try { pos = await getPos(); }
+    catch (e) { toast(e.code === 1 ? "Konum izni verilmedi. Ayarlar → Safari → Konum'dan izin ver." : "Konum alınamadı", 5000); return; }
+    $("toast").classList.add("hidden");
+    const t = Date.now(), uid = uuid(), rt = replyTo; cancelReply();
+    const m = { type: "loc", uid, cid, from: me, t, replyTo: rt, lat: +pos.coords.latitude.toFixed(6), lon: +pos.coords.longitude.toFixed(6), acc: Math.round(pos.coords.accuracy), live: liveMin, until: liveMin ? t + liveMin * 60000 : 0 };
+    addMsg({ ...m, updT: t, pending: true });
+    try { await publish(m); pushNotify("loc"); }
+    catch (e) { history = history.filter(x => x.uid !== uid); seen.delete(uid); render(); alert("Konum gönderilemedi: " + e.message); return; }
+    if (liveMin) startLive(uid, m.until);
+  }
+  function startLive(uid, until) {
+    stopLive(true);
+    liveLoc = { uid, until, last: Date.now() };
+    liveLoc.watch = navigator.geolocation.watchPosition((pos) => {
+      if (!liveLoc) return;
+      const now = Date.now();
+      if (now > liveLoc.until) { stopLive(); return; }
+      if (now - liveLoc.last < 30000) return; // en fazla 30 sn'de bir (kota için)
+      liveLoc.last = now;
+      const lat = +pos.coords.latitude.toFixed(6), lon = +pos.coords.longitude.toFixed(6), acc = Math.round(pos.coords.accuracy);
+      const tm = history.find(x => x.uid === liveLoc.uid); if (tm) { tm.lat = lat; tm.lon = lon; tm.acc = acc; tm.updT = now; save(); render(); }
+      publish({ type: "locupd", target: liveLoc.uid, lat, lon, acc }).catch(() => {});
+    }, () => {}, { enableHighAccuracy: true, maximumAge: 15000 });
+    liveLoc.timer = setTimeout(() => stopLive(), until - Date.now());
+    liveLoc.tick = setInterval(render, 60000);
+  }
+  function stopLive(silent) {
+    if (!liveLoc) return;
+    const l = liveLoc; liveLoc = null;
+    try { navigator.geolocation.clearWatch(l.watch); } catch {}
+    clearTimeout(l.timer); clearInterval(l.tick);
+    const tm = history.find(x => x.uid === l.uid);
+    if (tm && tm.until > Date.now()) { tm.until = Date.now(); save(); }
+    if (!silent) publish({ type: "locstop", target: l.uid }).catch(() => {});
+    render();
+  }
+
+  // ---------- Sabitleme ----------
+  function applyPin(uid, on, from, evUid, t) {
+    const had = pinned.includes(uid);
+    pinned = pinned.filter(x => x !== uid);
+    if (on) pinned.unshift(uid);
+    pinned = pinned.slice(0, 5); pinIdx = 0;
+    if (on && !had && evUid) addMsg({ uid: evUid, cid: "", from, type: "sys", text: `📌 ${from} bir mesajı sabitledi`, t: t || Date.now() });
+    save(); render();
+  }
+  function togglePin(m) {
+    activeUid = null;
+    const on = !pinned.includes(m.uid), evUid = uuid();
+    applyPin(m.uid, on, me, null);
+    if (on) addMsg({ uid: evUid, cid: "", from: me, type: "sys", text: "📌 Bir mesajı sabitledin", t: Date.now() });
+    publish({ type: "pin", target: m.uid, on, uid: evUid }).catch(e => alert("Sabitlenemedi: " + e.message));
+  }
+  function renderPins() {
+    const list = pinned.map(u => history.find(x => x.uid === u)).filter(m => m && !m.deleted);
+    const bar = $("pinBar");
+    if (!list.length || query) { bar.classList.add("hidden"); return; }
+    if (pinIdx >= list.length) pinIdx = 0;
+    const m = list[pinIdx];
+    $("pinFrom").textContent = "Sabitlenen · " + (isMine(m) ? "Sen" : m.from);
+    $("pinText").textContent = snippet(m);
+    $("pinCount").textContent = list.length > 1 ? `${pinIdx + 1}/${list.length}` : "";
+    bar.dataset.uid = m.uid; bar.classList.remove("hidden");
+  }
+  $("pinBar").addEventListener("click", () => {
+    const uid = $("pinBar").dataset.uid; if (uid) jumpTo(uid);
+    const n = pinned.filter(u => history.some(x => x.uid === u && !x.deleted)).length;
+    if (n > 1) { pinIdx = (pinIdx + 1) % n; renderPins(); }
+  });
+
+  // ---------- Kaydırarak yanıtla ----------
+  (() => {
+    const box = $("messages"); let st = null;
+    box.addEventListener("touchstart", (e) => {
+      const w = e.target.closest(".msg"); if (!w || !w.dataset.uid || e.touches.length !== 1) return;
+      if (e.target.closest("audio,video,a,button,.map")) return;
+      st = { w, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, mode: null };
+    }, { passive: true });
+    box.addEventListener("touchmove", (e) => {
+      if (!st) return;
+      const dx = e.touches[0].clientX - st.x, dy = e.touches[0].clientY - st.y;
+      if (!st.mode) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; st.mode = dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.4 ? "h" : "v"; }
+      if (st.mode !== "h") return;
+      e.preventDefault();
+      st.dx = Math.max(0, Math.min(dx, 90));
+      st.w.style.transition = "none"; st.w.style.transform = `translateX(${st.dx}px)`;
+      const ico = st.w.querySelector(".swipe-ico"); if (ico) ico.style.opacity = Math.min(1, st.dx / 60);
+      if (st.dx >= 60 && !st.buzz) { st.buzz = true; try { navigator.vibrate?.(10); } catch {} }
+    }, { passive: false });
+    const end = () => {
+      if (!st) return;
+      const { w, dx, mode } = st; st = null;
+      if (mode !== "h") return;
+      w.style.transition = "transform .2s"; w.style.transform = "";
+      const ico = w.querySelector(".swipe-ico"); if (ico) ico.style.opacity = 0;
+      if (dx >= 60) { const m = history.find(x => x.uid === w.dataset.uid); if (m && !m.deleted && !m.pending) startReply(m); }
+    };
+    box.addEventListener("touchend", end); box.addEventListener("touchcancel", end);
+  })();
+
+  // ---------- Temalar ----------
+  const THEMES = [
+    { id: "auto", name: "Otomatik", vars: null, pv: ["#eef1f5", "#2f6fed", "#ffffff"] },
+    { id: "light", name: "Açık", vars: { bg: "#eef1f5", panel: "#ffffff", text: "#18202a", muted: "#6b7684", me: "#2f6fed", "me-text": "#fff", them: "#ffffff", "them-text": "#18202a", border: "#d9dee5", accent: "#2f6fed", chip: "#e6eaf0", mark: "#ffe066" } },
+    { id: "dark", name: "Koyu", vars: { bg: "#0f1720", panel: "#17212c", text: "#e6ebf1", muted: "#8a96a5", me: "#2f6fed", "me-text": "#fff", them: "#222e3b", "them-text": "#e6ebf1", border: "#2a3644", accent: "#4c86ff", chip: "#2a3644", mark: "#8a6d00" } },
+    { id: "ocean", name: "Okyanus", vars: { bg: "#0b1e2d", panel: "#102a3d", text: "#e3f2fd", muted: "#8fb3c9", me: "linear-gradient(135deg,#0ea5e9,#2563eb)", "me-text": "#fff", them: "#16384f", "them-text": "#e3f2fd", border: "#1e4560", accent: "#0284c7", chip: "#16384f", mark: "#0e7490", "chat-bg": "linear-gradient(180deg,#0b1e2d,#0d3049)" } },
+    { id: "forest", name: "Orman", vars: { bg: "#eef5ee", panel: "#ffffff", text: "#1b2e1f", muted: "#5f7a64", me: "#2e7d32", "me-text": "#fff", them: "#ffffff", "them-text": "#1b2e1f", border: "#cfe3d1", accent: "#2e7d32", chip: "#dfeee0", mark: "#c5e1a5", "chat-bg": "linear-gradient(180deg,#eef5ee,#dcebdd)" } },
+    { id: "sunset", name: "Gün Batımı", vars: { bg: "#fff4ec", panel: "#ffffff", text: "#3a1f14", muted: "#9a6b57", me: "linear-gradient(135deg,#ff7e5f,#f59e0b)", "me-text": "#fff", them: "#ffffff", "them-text": "#3a1f14", border: "#f5d9c8", accent: "#f97316", chip: "#fde5d6", mark: "#fde68a", "chat-bg": "linear-gradient(180deg,#fff4ec,#ffe1cf)" } },
+    { id: "lavender", name: "Lavanta", vars: { bg: "#f4f0fb", panel: "#ffffff", text: "#2a2140", muted: "#7b6f96", me: "#7c5cff", "me-text": "#fff", them: "#ffffff", "them-text": "#2a2140", border: "#e0d8f3", accent: "#7c5cff", chip: "#ebe4f8", mark: "#ddd6fe", "chat-bg": "linear-gradient(180deg,#f4f0fb,#e9e1fa)" } },
+    { id: "rose", name: "Gül", vars: { bg: "#fff0f4", panel: "#ffffff", text: "#3b1a26", muted: "#a0667a", me: "#e84a7f", "me-text": "#fff", them: "#ffffff", "them-text": "#3b1a26", border: "#f6d0dc", accent: "#e84a7f", chip: "#fbe0e8", mark: "#fbcfe8", "chat-bg": "linear-gradient(180deg,#fff0f4,#ffe0ea)" } },
+    { id: "coffee", name: "Kahve", vars: { bg: "#f3ece4", panel: "#fbf7f2", text: "#3b2a1e", muted: "#8a7260", me: "#8b5e3c", "me-text": "#fff", them: "#fffaf4", "them-text": "#3b2a1e", border: "#e2d4c4", accent: "#8b5e3c", chip: "#eadfd2", mark: "#f5deb3" } },
+    { id: "neon", name: "Neon", vars: { bg: "#0a0a12", panel: "#12121f", text: "#e8e8ff", muted: "#8888aa", me: "linear-gradient(135deg,#ff00cc,#3333ff)", "me-text": "#fff", them: "#1b1b2e", "them-text": "#e8e8ff", border: "#26263d", accent: "#c026d3", chip: "#1f1f33", mark: "#7c3aed", "chat-bg": "radial-gradient(circle at 20% 0%,#2a0a3e,#0a0a12 60%)" } },
+    { id: "amoled", name: "Siyah", vars: { bg: "#000000", panel: "#0a0a0a", text: "#f2f2f2", muted: "#8a8a8a", me: "#2f6fed", "me-text": "#fff", them: "#161616", "them-text": "#f2f2f2", border: "#1f1f1f", accent: "#4c86ff", chip: "#1a1a1a", mark: "#854d0e" } },
+  ];
+  const ALL_VARS = ["bg", "panel", "text", "muted", "me", "me-text", "them", "them-text", "border", "accent", "chip", "mark", "chat-bg"];
+  function applyTheme(id) {
+    const th = THEMES.find(x => x.id === id) || THEMES[0], root = document.documentElement.style;
+    for (const v of ALL_VARS) root.removeProperty("--" + v);
+    if (th.vars) for (const [k, v] of Object.entries(th.vars)) root.setProperty("--" + k, v);
+    const panel = th.vars?.panel || getComputedStyle(document.documentElement).getPropertyValue("--panel").trim();
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", panel || "#0f1720");
+  }
+  function openThemes() {
+    $("menu").classList.add("hidden");
+    const grid = $("themeGrid"), cur = store.get("sohbet:theme", "auto"); grid.innerHTML = "";
+    for (const th of THEMES) {
+      const v = th.vars || {}, bgc = v["chat-bg"] || v.bg || th.pv[0];
+      const btn = el("button", "theme-card" + (th.id === cur ? " sel" : "")); btn.type = "button";
+      const pv = el("div", "pv"); pv.style.background = bgc;
+      const i1 = el("i"); i1.style.background = v.them || th.pv[2]; if (v.border) i1.style.border = "1px solid " + v.border;
+      const i2 = el("i", "r"); i2.style.background = v.me || th.pv[1];
+      pv.append(i1, i2); btn.append(pv, el("div", "nm", th.name));
+      btn.addEventListener("click", () => { store.set("sohbet:theme", th.id); applyTheme(th.id); openThemes(); });
+      grid.append(btn);
+    }
+    $("themeUI").classList.remove("hidden");
+  }
+  $("mTheme").addEventListener("click", openThemes);
+  $("themeClose").addEventListener("click", () => $("themeUI").classList.add("hidden"));
+  applyTheme(store.get("sohbet:theme", "auto"));
+
+  // ---------- Medya galerisi ----------
+  let gTab = "media";
+  function galleryItems(tab) {
+    const ok = (m) => !m.deleted && !m.pending;
+    if (tab === "media") return history.filter(m => ok(m) && (m.type === "img" || m.type === "video"));
+    return history.filter(m => ok(m) && m.type === tab);
+  }
+  function renderGallery() {
+    document.querySelectorAll("#gtabs button").forEach(b => b.classList.toggle("sel", b.dataset.tab === gTab));
+    const body = $("gbody"); body.innerHTML = "";
+    const items = galleryItems(gTab).slice().reverse();
+    if (!items.length) { body.append(el("div", "empty", "Burada henüz bir şey yok")); return; }
+    const goto = (m) => { $("galleryUI").classList.add("hidden"); setTimeout(() => jumpTo(m.uid), 50); };
+    const sub = (m) => `${isMine(m) ? "Sen" : m.from} · ${new Date(m.t).toLocaleDateString("tr-TR", { day: "numeric", month: "short" })} ${fmtTime(m.t)}`;
+    if (gTab === "media") {
+      const grid = el("div", "ggrid");
+      for (const m of items) {
+        const c = el("div", "cell"); grid.append(c);
+        loadBlob(m).then(url => {
+          if (m.type === "video") { const v = el("video"); v.muted = true; v.playsInline = true; v.preload = "metadata"; v.src = url + "#t=0.1"; c.append(v, el("span", "vb", "▶ Video")); }
+          else { const im = new Image(); im.src = url; im.alt = ""; c.append(im); }
+          c.addEventListener("click", () => openViewer(url, m.type === "video"));
+        }).catch(() => { c.append(el("span", "vb", "Süresi dolmuş")); c.addEventListener("click", () => goto(m)); });
+      }
+      body.append(grid); return;
+    }
+    for (const m of items) {
+      const row = el("div", "grow"), info = el("div", "gi");
+      if (m.type === "voice") {
+        info.append(el("b", null, "🎤 Sesli mesaj" + (m.dur ? " · " + fmtDur(m.dur) : "")), el("span", null, sub(m)));
+        loadBlob(m).then(url => { const a = el("audio"); a.controls = true; a.preload = "metadata"; a.src = url; info.append(a); }).catch(() => info.append(el("span", null, " · süresi dolmuş")));
+      } else if (m.type === "file") {
+        info.append(el("b", null, "📄 " + (m.name || "Dosya")), el("span", null, (m.size ? fmtSize(m.size) + " · " : "") + sub(m)));
+        const dl = el("button", null, "İndir"); dl.type = "button"; dl.addEventListener("click", () => downloadFile(m)); row.append(info, dl);
+      } else if (m.type === "loc") {
+        info.append(el("b", null, m.live ? "🟢 Canlı konum" : "📍 Konum"), el("span", null, sub(m)));
+        const a = el("a", null, "Harita ↗"); a.href = mapsUrl(m); a.target = "_blank"; a.rel = "noopener noreferrer"; row.append(info, a);
+      }
+      if (!row.contains(info)) row.append(info);
+      const g = el("button", null, "Mesaja git"); g.type = "button"; g.addEventListener("click", () => goto(m)); row.append(g);
+      body.append(row);
+    }
+  }
+  $("mGallery").addEventListener("click", () => { $("menu").classList.add("hidden"); gTab = "media"; renderGallery(); $("galleryUI").classList.remove("hidden"); });
+  $("galleryClose").addEventListener("click", () => $("galleryUI").classList.add("hidden"));
+  document.querySelectorAll("#gtabs button").forEach(b => b.addEventListener("click", () => { gTab = b.dataset.tab; renderGallery(); }));
+
+  // ---------- Yedekle / geri yükle ----------
+  const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const SETTING_KEYS = ["sohbet:faceid", "sohbet:push:on", "sohbet:pres:show", "sohbet:theme"];
+  async function makeBackup() {
+    const media = [];
+    for (const m of history) {
+      if (m.deleted || !["img", "voice", "video", "file"].includes(m.type)) continue;
+      const blob = await idb.get(m.uid); if (!blob) continue;
+      media.push({ uid: m.uid, mime: blob.type, b64: b64(new Uint8Array(await blob.arrayBuffer())) });
+    }
+    const settings = {}; for (const k of SETTING_KEYS) { const v = store.get(k, undefined); if (v !== undefined) settings[k] = v; }
+    const data = { app: "sohbet", v: 1, t: Date.now(), topic, cid, pushTopic, state: store.get(hKey(), {}), seenT: store.get("sohbet:seen:" + topic, 0), settings, media };
+    let bytes = enc.encode(JSON.stringify(data));
+    if (canZip) bytes = await pipe(bytes, new CompressionStream("deflate-raw"));
+    const sealed = await sealBytes(bytes);
+    const out = new Uint8Array(sealed.length + 1); out[0] = canZip ? 2 : 1; out.set(sealed, 1);
+    return out;
+  }
+  async function saveBackup() {
+    const st = $("backupStatus"); st.textContent = "Hazırlanıyor…";
+    try {
+      const bytes = await makeBackup();
+      const d = new Date(), name = `sohbet-yedek-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}.sohbet`;
+      const file = new File([bytes], name, { type: "application/octet-stream" });
+      if (navigator.canShare?.({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: "Sohbet yedeği" }); st.textContent = `✅ Yedek hazır (${fmtSize(bytes.length)}). "Dosyalara Kaydet"i seçtiysen tamam.`; return; }
+        catch (e) { if (e.name === "AbortError") { st.textContent = "Vazgeçildi."; return; } }
+      }
+      const url = URL.createObjectURL(file), a = el("a"); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      st.textContent = `✅ Yedek indirildi (${fmtSize(bytes.length)}).`;
+    } catch (e) { st.textContent = "Yedek alınamadı: " + e.message; }
+  }
+  async function loadBackup(file) {
+    const st = $("backupStatus"); st.textContent = "Yükleniyor…";
+    try {
+      const raw = new Uint8Array(await file.arrayBuffer());
+      let bytes;
+      try { bytes = await openBytes(raw.subarray(1)); } catch { throw new Error("Bu yedek bu odanın şifresiyle açılamadı."); }
+      if (raw[0] === 2) bytes = await pipe(bytes, new DecompressionStream("deflate-raw"));
+      const d = JSON.parse(dec.decode(bytes));
+      if (d.app !== "sohbet") throw new Error("Geçersiz yedek dosyası.");
+      for (const x of d.media || []) { if (!(await idb.get(x.uid))) await idb.put(x.uid, new Blob([unb64(x.b64)], { type: x.mime })); }
+      const cur = store.get(hKey(), {}), have = new Set((cur.history || []).map(m => m.uid));
+      const merged = [...(cur.history || []), ...((d.state?.history) || []).filter(m => !have.has(m.uid))].sort((a, b) => a.t - b.t);
+      const ns = { ...d.state, ...cur, history: merged, lastId: cur.lastId || null,
+        pushTargets: { ...(d.state?.pushTargets || {}), ...(cur.pushTargets || {}) }, pinned: cur.pinned?.length ? cur.pinned : (d.state?.pinned || []) };
+      store.set(hKey(), ns);
+      store.set("sohbet:seen:" + topic, Math.max(d.seenT || 0, store.get("sohbet:seen:" + topic, 0)));
+      // Bu cihaz eski cihazın kimliğini devralır: kendi mesajların "senin" görünür, bildirim kanalın aynı kalır.
+      if (d.cid) store.set("sohbet:cid", d.cid);
+      if (d.pushTopic) store.set("sohbet:pushTopic", d.pushTopic);
+      for (const [k, v] of Object.entries(d.settings || {})) if (SETTING_KEYS.includes(k)) store.set(k, v);
+      st.textContent = `✅ ${merged.length - (cur.history || []).length} mesaj geri yüklendi. Yeniden başlatılıyor…`;
+      try { sessionStorage.setItem("sohbet:skipLock", "1"); } catch {}
+      setTimeout(() => location.reload(), 1200);
+    } catch (e) { st.textContent = "❌ " + e.message; }
+  }
+  $("mBackup").addEventListener("click", () => { $("menu").classList.add("hidden"); $("backupStatus").textContent = ""; $("backupUI").classList.remove("hidden"); });
+  $("backupClose").addEventListener("click", () => $("backupUI").classList.add("hidden"));
+  $("backupSave").addEventListener("click", saveBackup);
+  $("backupLoad").addEventListener("click", () => $("restoreInput").click());
+  $("restoreInput").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) loadBackup(f); });
+
+  // ---------- Uygulama gibi açılma (PWA) ----------
+  if (isStandalone()) $("mInstall").classList.add("hidden");
+  $("mInstall").addEventListener("click", () => { $("menu").classList.add("hidden"); $("installUI").classList.remove("hidden"); });
+  $("installClose").addEventListener("click", () => $("installUI").classList.add("hidden"));
+  $("installBackup").addEventListener("click", () => { $("installUI").classList.add("hidden"); $("backupStatus").textContent = ""; $("backupUI").classList.remove("hidden"); saveBackup(); });
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+
   // ---------- Menü ----------
   $("menuBtn").addEventListener("click", (e) => { e.stopPropagation(); $("menu").classList.toggle("hidden"); });
   document.addEventListener("click", (e) => { if (!$("menu").contains(e.target)) $("menu").classList.add("hidden"); });
@@ -1397,7 +1891,7 @@
     await setup(pass, v);
     if (!store.get(hKey(), null)) adoptOldHistory();
     const s = store.get(hKey(), {});
-    history = s.history || []; lastId = s.lastId || null; peerSeenT = s.peerSeenT || 0; peerName = s.peerName || ""; pushTargets = s.pushTargets || {}; peerPres = s.peerPres || { on: false, t: 0, last: 0 };
+    history = s.history || []; lastId = s.lastId || null; peerSeenT = s.peerSeenT || 0; peerName = s.peerName || ""; pushTargets = s.pushTargets || {}; peerPres = s.peerPres || { on: false, t: 0, last: 0 }; pinned = s.pinned || [];
     sentSeenT = store.get("sohbet:seen:" + topic, 0);
     seen = new Set(history.map(m => m.uid));
     $("login").classList.add("hidden"); $("chat").classList.remove("hidden");
@@ -1439,8 +1933,20 @@
     const text = ta.value.trim(); if (!text) return;
     ta.value = ""; sendText(text); syncComposer(); ta.focus();
   });
-  $("photoBtn").addEventListener("click", () => $("photoInput").click());
-  $("photoInput").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) sendPhoto(f); });
+  $("photoBtn").addEventListener("click", (e) => { e.stopPropagation(); $("attachMenu").classList.toggle("hidden"); });
+  document.addEventListener("click", (e) => { if (!$("attachMenu").contains(e.target) && e.target !== $("photoBtn")) $("attachMenu").classList.add("hidden"); });
+  $("aMedia").addEventListener("click", () => { $("attachMenu").classList.add("hidden"); $("photoInput").click(); });
+  $("aFile").addEventListener("click", () => { $("attachMenu").classList.add("hidden"); $("fileInput").click(); });
+  $("aLoc").addEventListener("click", () => { $("attachMenu").classList.add("hidden"); openLocUI(); });
+  const pickFile = (f) => {
+    if (!f) return;
+    if (f.type.startsWith("image/") && f.type !== "image/gif" && !/heic|heif/i.test(f.type)) sendPhoto(f);
+    else if (f.type.startsWith("image/")) sendFile(f, "img");
+    else if (f.type.startsWith("video/")) sendFile(f, "video");
+    else sendFile(f, "file");
+  };
+  $("photoInput").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; pickFile(f); });
+  $("fileInput").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) sendFile(f, f.type.startsWith("video/") ? "video" : "file"); });
   document.addEventListener("pointerdown", () => { try { audio().resume?.(); } catch {} }, { once: true });
   $("messages").addEventListener("click", (e) => { if (e.target === $("messages") && activeUid) { activeUid = null; render(); } });
 
