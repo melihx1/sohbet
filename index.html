@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f1720">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
 <title>Sohbet</title>
 <style>
   :root {
@@ -178,6 +180,7 @@
     <div id="menu" class="hidden">
       <button id="mSearch">🔍 Mesajlarda ara</button>
       <button id="mNudge">👋 Dürt</button>
+      <button id="mLock" class="hidden">🔒 Kilit kodu</button>
       <button id="mLogout">🚪 Çıkış</button>
     </div>
   </header>
@@ -224,6 +227,9 @@
   // Her şey AES-GCM ile tarayıcıda şifrelenir; ntfy sadece anlamsız veri görür.
   // Aramalar WebRTC ile iki cihaz arasında doğrudan kurulur; ntfy sadece bağlantı bilgisini taşır.
   const RELAY = "https://ntfy.sh";
+  // Site kilidi: doluysa sadece bu koda uyan oda şifresiyle giriş yapılabilir.
+  // Kod, şifrenin kendisi değil; şifreden türetilen tek yönlü bir özettir.
+  const LOCK = "";
   const APP_SALT = "melihx1-sohbet-v1";
   const BIG = "sohbet-big";
   const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }, { urls: "stun:stun.cloudflare.com:3478" }];
@@ -256,6 +262,11 @@
     key = await crypto.subtle.deriveKey(
       { name: "PBKDF2", salt: enc.encode(APP_SALT), iterations: 200000, hash: "SHA-256" },
       base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function lockCode(pass) {
+    const base = await crypto.subtle.importKey("raw", enc.encode(pass), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: enc.encode(APP_SALT + ":lock"), iterations: 300000, hash: "SHA-256" }, base, 128);
+    return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, "0")).join("");
   }
   async function sealBytes(u8) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -934,6 +945,13 @@
   document.addEventListener("click", (e) => { if (!$("menu").contains(e.target)) $("menu").classList.add("hidden"); });
   $("mSearch").addEventListener("click", () => { $("menu").classList.add("hidden"); openSearch(); });
   $("mNudge").addEventListener("click", () => { $("menu").classList.add("hidden"); nudge(); });
+  if (!LOCK) $("mLock").classList.remove("hidden");
+  $("mLock").addEventListener("click", async () => {
+    $("menu").classList.add("hidden");
+    const code = await lockCode(store.get("sohbet:session", {}).pass || "");
+    try { await navigator.clipboard.writeText(code); } catch {}
+    prompt("Kilit kodun (kopyalandı). Bunu Claude'a gönder; site sadece sizin şifrenizle açılır hale gelir.\n\nBu kod şifrenin kendisi değildir.", code);
+  });
   $("mLogout").addEventListener("click", () => {
     $("menu").classList.add("hidden");
     if (!confirm("Çıkış yapılsın mı? (Bu cihazdaki geçmiş kalır)")) return;
@@ -960,6 +978,10 @@
     if (!name) return;
     if (pass.length < 6) { $("loginErr").textContent = "Şifre en az 6 karakter olmalı."; return; }
     try { audio().resume?.(); } catch {}
+    const btn = $("loginForm").querySelector("button"); btn.disabled = true; btn.textContent = "Kontrol ediliyor…";
+    const ok = !LOCK || (await lockCode(pass)) === LOCK;
+    btn.disabled = false; btn.textContent = "Gir";
+    if (!ok) { $("loginErr").textContent = "🔒 Bu site özel. Şifre yanlış."; $("pass").value = ""; return; }
     store.set("sohbet:session", { name, pass });
     try { await enter(name, pass); } catch (err) { $("loginErr").textContent = "Hata: " + err.message; }
   });
@@ -988,7 +1010,13 @@
   $("messages").addEventListener("click", (e) => { if (e.target === $("messages") && activeUid) { activeUid = null; render(); } });
 
   const sess = store.get("sohbet:session", null);
-  if (sess) { $("name").value = sess.name; enter(sess.name, sess.pass).catch(() => {}); }
+  if (sess) {
+    $("name").value = sess.name;
+    (async () => {
+      if (LOCK && (await lockCode(sess.pass)) !== LOCK) { store.del("sohbet:session"); return; }
+      await enter(sess.name, sess.pass);
+    })().catch(() => {});
+  }
 })();
 </script>
 </body>

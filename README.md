@@ -23,6 +23,10 @@
 1. Sayfayı aç, adını ve oda şifresini gir (en az 6 karakter, tahmin edilmesi zor bir şey seç).
 2. Arkadaşına sayfa linkini ve şifreyi (başka bir kanaldan) ilet; o da aynı şifreyle girsin.
 
+## Gizlilik
+- Site arama motorlarına kapalı (`noindex`, `robots.txt`).
+- `index.html` içindeki `LOCK` doluysa site sadece o koda uyan oda şifresiyle açılır. Kod, menüdeki "🔒 Kilit kodu" ile üretilir; şifrenin kendisi değil, ondan türetilmiş tek yönlü bir özettir.
+
 ## Sınırlar
 - ntfy.sh mesajları sunucuda ~12 saat tutar. Daha eski mesajlar sadece o cihazın tarayıcısında (localStorage) kalır; yani biri 12 saatten uzun çevrimdışı kalırsa arada gelenleri göremez.
 - Fotoğraflar ntfy'de ~3 saat durur; o sürede açılmazsa karşı taraf göremez (gören cihazda kalıcı saklanır).
