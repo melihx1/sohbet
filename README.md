@@ -13,6 +13,7 @@
 - 👂 **Ahize / 🔊 hoparlör** geçişi (tarayıcı izin veriyorsa; Android Chrome'da mikrofon girişi değiştirilerek yapılır, iPhone'da Safari'nin audioSession ayarıyla yapılır).
 - 🎤 **Sesli mesaj** (en fazla 2 dakika)
 - ✏️ **Düzenle**, 🗑️ **herkesten sil**, 📋 kopyala
+- 🟢 **Çevrimiçi / son görülme** (⋮ menüsünden gizlenebilir)
 - 🔍 **Mesajlarda arama** ve 👋 **dürtme** (⋮ menüsü)
 - 🖼️ **Fotoğraf gönderme:** küçültülür, şifrelenir, ntfy'ye ek dosya olarak yüklenir.
 - 😂 **Emoji tepkileri** ve ↩ **yanıtla:** mesaja dokun.

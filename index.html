@@ -202,6 +202,7 @@
       <button id="mSearch">🔍 Mesajlarda ara</button>
       <button id="mNudge">👋 Dürt</button>
       <button id="mPush">🔔 Telefon bildirimleri</button>
+      <button id="mPresence">👁️ Çevrimiçi durumum: Görünür</button>
       <button id="mFace" class="hidden">🙂 Face ID kilidi: Kapalı</button>
       <button id="mLock" class="hidden">🔒 Kilit kodu</button>
       <button id="mLogout">🚪 Çıkış</button>
@@ -302,6 +303,7 @@
 
   let key, topic, me, es;
   let history = [], seen = new Set(), lastId = null, peerSeenT = 0, peerName = "";
+  let connected = false, peerPres = { on: false, t: 0, last: 0 };
   let pushTopic = "", pushTargets = {}, peerActiveAt = 0, lastPushT = 0;
   let replyTo = null, editing = null, activeUid = null, sentSeenT = 0, query = "";
 
@@ -501,7 +503,26 @@
   }
   function openViewer(url) { $("viewer").querySelector("img").src = url; $("viewer").classList.remove("hidden"); }
   $("viewer").addEventListener("click", () => $("viewer").classList.add("hidden"));
-  function setStatus(on, text) { $("dot").classList.toggle("on", on); $("statusText").textContent = text; }
+  function setStatus(on) { const was = connected; connected = on; renderPresence(); if (on && !was) presenceTick(); }
+  function fmtLast(t) {
+    const d = new Date(t), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === now.toDateString()) return "bugün " + fmtTime(t);
+    if (d.toDateString() === y.toDateString()) return "dün " + fmtTime(t);
+    return d.toLocaleDateString("tr-TR", { day: "numeric", month: "short" }) + " " + fmtTime(t);
+  }
+  const PRES_FRESH = 4 * 60e3; // 3 dk'da bir sinyal + pay
+  const peerOnline = () => peerPres.on && Date.now() - peerPres.t < PRES_FRESH;
+  function renderPresence() {
+    const name = peerName || "Arkadaşın", on = peerOnline();
+    let text;
+    if (!connected) text = "Bağlanıyor…";
+    else if (on) text = `${name} çevrimiçi`;
+    else if (peerPres.last) text = `${name} · son görülme ${fmtLast(peerPres.last)}`;
+    else text = "Bağlı";
+    $("dot").classList.toggle("on", connected && on);
+    $("statusText").textContent = text;
+  }
+  setInterval(() => { if (me) renderPresence(); }, 30000);
 
   function showBar(name, text) { $("replyName").textContent = name; $("replyText").textContent = text; $("replyBar").classList.remove("hidden"); }
   function startReply(m) {
@@ -524,7 +545,7 @@
 
   // ---------- Geçmiş ----------
   const hKey = () => "sohbet:h:" + topic;
-  function save() { store.set(hKey(), { history: history.filter(m => !m.pending).slice(-2000), lastId, peerSeenT, peerName, pushTargets }); }
+  function save() { store.set(hKey(), { history: history.filter(m => !m.pending).slice(-2000), lastId, peerSeenT, peerName, pushTargets, peerPres }); }
   function addMsg(m) {
     if (seen.has(m.uid)) {
       const ex = history.find(x => x.uid === m.uid);
@@ -543,6 +564,12 @@
     const type = m.type || "msg";
     // Karşı taraf sohbeti şu an okuyorsa (az önce "görüldü" gönderdiyse) bildirim atma
     if (type === "seen" && m.cid !== cid && Date.now() - m.t < 30000) peerActiveAt = Date.now();
+    if (m.cid && m.cid !== cid && typeof m.t === "number" && m.t > peerPres.last && m.t <= Date.now() + 60000) { peerPres.last = m.t; peerName = m.from; }
+    if (type === "presence") {
+      if (m.cid === cid) return;
+      if (m.t >= peerPres.t) { peerPres.on = m.state === "on"; peerPres.t = m.t; }
+      save(); renderPresence(); return;
+    }
     if (type === "push") {
       if (m.cid === cid || typeof m.topic !== "string" || !/^sohbet_n_[0-9a-f]{24}$/.test(m.topic)) return;
       if (m.on) pushTargets[m.cid] = m.topic; else delete pushTargets[m.cid];
@@ -616,8 +643,8 @@
   function connect() {
     if (es) es.close();
     es = new EventSource(`${RELAY}/${topic}/sse?since=${encodeURIComponent(lastId || "all")}`);
-    es.onopen = () => setStatus(true, "Bağlı");
-    es.onerror = () => setStatus(false, "Yeniden bağlanıyor…");
+    es.onopen = () => setStatus(true);
+    es.onerror = () => setStatus(false);
     let chain = Promise.resolve();
     es.onmessage = (ev) => {
       let data; try { data = JSON.parse(ev.data); } catch { return; }
@@ -633,11 +660,11 @@
     };
   }
 
-  async function publish(obj) {
+  async function publish(obj, opts = {}) {
     const body = await encrypt({ ...obj, uid: obj.uid || uuid(), cid, from: me, t: obj.t || Date.now() });
     // ntfy mesajları 4 KB ile sınırlı; büyük veriyi ek dosya olarak gönder
     const url = body.length > 3800 ? `${RELAY}/${topic}?filename=d.txt&message=${BIG}` : `${RELAY}/${topic}`;
-    const r = await fetch(url, { method: "POST", body });
+    const r = await fetch(url, { method: "POST", body, keepalive: !!opts.keepalive });
     if (!r.ok) throw new Error(r.status === 429 ? "Günlük mesaj sınırına ulaşıldı, biraz bekle." : "Sunucu hatası " + r.status);
   }
   async function uploadFile(blob, meta) {
@@ -1081,7 +1108,7 @@
     locked = true; $("lockScreen").classList.remove("hidden");
     $("lockPassWrap").classList.add("hidden"); $("lockErr").textContent = ""; $("lockPass").value = "";
   }
-  function unlockApp() { locked = false; $("lockScreen").classList.add("hidden"); scheduleSeen(); }
+  function unlockApp() { locked = false; $("lockScreen").classList.add("hidden"); scheduleSeen(); presSent = null; presenceTick(); }
   $("unlockBtn").addEventListener("click", async () => { if (await faceCheck()) unlockApp(); else toast("Face ID doğrulanamadı"); });
   $("unlockPassBtn").addEventListener("click", () => { $("lockPassWrap").classList.remove("hidden"); $("lockPass").focus(); });
   $("lockPassWrap").addEventListener("submit", (e) => {
@@ -1101,6 +1128,36 @@
     else if (hiddenAt && Date.now() - hiddenAt > 30000 && !call && me) lockApp();
   });
   faceAvailable().then(ok => { if (ok || store.get(FACE_KEY, null)) { $("mFace").classList.remove("hidden"); updateFaceMenu(); } });
+
+  // ---------- Çevrimiçi durumu ----------
+  // Uygulama açılınca/öne gelince "on", kapanınca/arka plana geçince "off" gönderilir;
+  // açıkken 3 dakikada bir tazelenir (günlük mesaj sınırını korumak için seyrek).
+  const PRES_SHOW = "sohbet:pres:show";
+  let presSent = null, presSentAt = 0, presTimer;
+  const showPres = () => store.get(PRES_SHOW, true);
+  function sendPresence(state, force) {
+    if (!me || !key) return;
+    if (!showPres() && state === "on") return;
+    if (!force && state === presSent && (state === "off" || Date.now() - presSentAt < 150000)) return;
+    presSent = state; presSentAt = Date.now();
+    publish({ type: "presence", state }, { keepalive: state === "off" }).catch(() => {});
+  }
+  function presenceTick() { if (!document.hidden && !locked && connected) sendPresence("on"); }
+  function startPresence() { clearInterval(presTimer); presTimer = setInterval(presenceTick, 180000); setTimeout(presenceTick, 1500); }
+  document.addEventListener("visibilitychange", () => {
+    if (!me) return;
+    if (document.hidden) sendPresence("off");
+    else if (!locked) { if (presSent !== "on" || Date.now() - presSentAt > 20000) { presSent = null; } presenceTick(); }
+  });
+  window.addEventListener("pagehide", () => sendPresence("off"));
+  function updatePresMenu() { $("mPresence").textContent = "👁️ Çevrimiçi durumum: " + (showPres() ? "Görünür" : "Gizli"); }
+  updatePresMenu();
+  $("mPresence").addEventListener("click", () => {
+    $("menu").classList.add("hidden");
+    const v = !showPres(); store.set(PRES_SHOW, v); updatePresMenu();
+    if (v) { presSent = null; presenceTick(); toast("Çevrimiçi durumun artık görünür"); }
+    else { sendPresence("off", true); toast("Çevrimiçi durumun gizlendi"); }
+  });
 
   // ---------- Menü ----------
   $("menuBtn").addEventListener("click", (e) => { e.stopPropagation(); $("menu").classList.toggle("hidden"); });
@@ -1126,11 +1183,11 @@
     me = name.trim();
     await setup(pass);
     const s = store.get(hKey(), {});
-    history = s.history || []; lastId = s.lastId || null; peerSeenT = s.peerSeenT || 0; peerName = s.peerName || ""; pushTargets = s.pushTargets || {};
+    history = s.history || []; lastId = s.lastId || null; peerSeenT = s.peerSeenT || 0; peerName = s.peerName || ""; pushTargets = s.pushTargets || {}; peerPres = s.peerPres || { on: false, t: 0, last: 0 };
     sentSeenT = store.get("sohbet:seen:" + topic, 0);
     seen = new Set(history.map(m => m.uid));
     $("login").classList.add("hidden"); $("chat").classList.remove("hidden");
-    render(); connect(); scheduleSeen();
+    render(); renderPresence(); connect(); scheduleSeen(); startPresence();
     // Bildirim kaydını ara ara tazele (ntfy geçmişi ~12 saat tutar; yeni cihaz da öğrensin)
     if (store.get(PUSH_ON, false) && Date.now() - store.get("sohbet:push:ann:" + topic, 0) > 6 * 3600e3) announcePush(true).catch(() => {});
     try { if (Notification.permission === "default") Notification.requestPermission(); } catch {}
