@@ -9,7 +9,11 @@
 - Oda adı da şifreden türetilir: aynı şifreyi giren iki kişi aynı odaya düşer.
 
 ## Özellikler
-- 🎙️ **Sesli arama:** üstteki 📞 butonu. Ses WebRTC ile iki cihaz arasında doğrudan akar, şifrelidir.
+- 🎙️ **Sesli arama** (📞) ve 📹 **görüntülü arama**: WebRTC ile iki cihaz arasında doğrudan ve şifreli. Mikrofon kapatma, kamera kapatma/çevirme.
+- 👂 **Ahize / 🔊 hoparlör** geçişi (tarayıcı izin veriyorsa; Android Chrome'da mikrofon girişi değiştirilerek yapılır, iPhone'da tarayıcı izin vermez).
+- 🎤 **Sesli mesaj** (en fazla 2 dakika)
+- ✏️ **Düzenle**, 🗑️ **herkesten sil**, 📋 kopyala
+- 🔍 **Mesajlarda arama** ve 👋 **dürtme** (⋮ menüsü)
 - 🖼️ **Fotoğraf gönderme:** küçültülür, şifrelenir, ntfy'ye ek dosya olarak yüklenir.
 - 😂 **Emoji tepkileri** ve ↩ **yanıtla:** mesaja dokun.
 - ✓✓ **Görüldü bilgisi**
