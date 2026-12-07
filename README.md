@@ -8,10 +8,19 @@
 - Her mesaj tarayıcıda **AES-GCM** ile oda şifresinden türetilen anahtarla şifrelenir; ntfy sadece anlamsız veri görür.
 - Oda adı da şifreden türetilir: aynı şifreyi giren iki kişi aynı odaya düşer.
 
+## Özellikler
+- 🎙️ **Sesli arama:** üstteki 📞 butonu. Ses WebRTC ile iki cihaz arasında doğrudan akar, şifrelidir.
+- 🖼️ **Fotoğraf gönderme:** küçültülür, şifrelenir, ntfy'ye ek dosya olarak yüklenir.
+- 😂 **Emoji tepkileri** ve ↩ **yanıtla:** mesaja dokun.
+- ✓✓ **Görüldü bilgisi**
+- 🔔 Sekme arka plandayken ses ve bildirim
+
 ## Kullanım
 1. Sayfayı aç, adını ve oda şifresini gir (en az 6 karakter, tahmin edilmesi zor bir şey seç).
 2. Arkadaşına sayfa linkini ve şifreyi (başka bir kanaldan) ilet; o da aynı şifreyle girsin.
 
 ## Sınırlar
 - ntfy.sh mesajları sunucuda ~12 saat tutar. Daha eski mesajlar sadece o cihazın tarayıcısında (localStorage) kalır; yani biri 12 saatten uzun çevrimdışı kalırsa arada gelenleri göremez.
+- Fotoğraflar ntfy'de ~3 saat durur; o sürede açılmazsa karşı taraf göremez (gören cihazda kalıcı saklanır).
+- Sesli arama için iki tarafın da sayfası açık olmalı. Bazı mobil operatör ağlarında doğrudan bağlantı kurulamayabilir (TURN sunucusu yok); öyle olursa Wi-Fi ile deneyin.
 - ntfy.sh ücretsiz kullanımda kişi (IP) başına günde ~250 mesaj sınırı var.
