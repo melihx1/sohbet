@@ -349,6 +349,7 @@
       <li>Aşağıdaki anahtarı aç ve <b>Test bildirimi</b> gönder.</li>
     </ol>
     <label class="switch">Bildirimler bu telefona gelsin <input type="checkbox" id="pushOn"></label>
+    <p id="pushStatus" style="font-size:13px;color:var(--text);background:var(--chip);padding:10px 12px;border-radius:10px"></p>
     <p style="font-size:12px">Bildirimde mesajın içeriği yazmaz, sadece kimden geldiği yazar. Bu kodu kimseyle paylaşma.</p>
     <div class="row"><button type="button" class="alt" id="pushTest">Test bildirimi</button><button type="button" id="pushClose">Tamam</button></div>
   </div>
@@ -836,7 +837,13 @@
     if (type === "push") {
       if (m.cid === cid || typeof m.topic !== "string" || !/^sohbet_n_[0-9a-f]{24}$/.test(m.topic)) return;
       if (m.on) pushTargets[m.cid] = m.topic; else delete pushTargets[m.cid];
-      save(); return;
+      save(); updatePushStatus(); return;
+    }
+    if (type === "pushreq") {
+      // Karşı taraf (ör. yeni kurulan uygulama) bildirim kanalımızı soruyor
+      if (m.cid === cid || Date.now() - m.t > 12 * 3600e3) return;
+      if (store.get(PUSH_ON, false) && Date.now() - lastAnnAnswer > 5 * 60e3) { lastAnnAnswer = Date.now(); announcePush(true).catch(() => {}); }
+      return;
     }
     const base = { uid: m.uid, cid: m.cid, from: m.from, t: m.t, replyTo: m.replyTo || null };
     if (type === "msg" && typeof m.text === "string") addMsg({ ...base, type: "msg", text: m.text });
@@ -965,13 +972,27 @@
     const q = `title=${encodeURIComponent("Sohbet")}&click=${encodeURIComponent(site)}&tags=speech_balloon&priority=${force ? 5 : 4}`;
     for (const t of targets) fetch(`${RELAY}/${t}?${q}`, { method: "POST", body: text }).catch(() => {});
   }
+  let lastAnnAnswer = 0;
+  function requestPushTargets() {
+    // Arkadaşın bildirim kanalını bilmiyorsak sor (günde en fazla birkaç kez)
+    if (Object.keys(pushTargets).length) return;
+    const k = "sohbet:pushreq:" + topic;
+    if (Date.now() - store.get(k, 0) < 3 * 3600e3) return;
+    store.set(k, Date.now());
+    publish({ type: "pushreq" }).catch(() => {});
+  }
+  function updatePushStatus() {
+    const n = new Set(Object.values(pushTargets)).size, st = $("pushStatus"); if (!st) return;
+    st.textContent = n ? `✅ ${peerName || "Arkadaşın"} bildirimleri açık — mesaj atınca telefonuna bildirim gider.`
+      : `⚠️ Arkadaşının bildirim kanalı bu cihazda henüz bilinmiyor. Arkadaşın Sohbet'i bir kez açınca otomatik öğrenilir.`;
+  }
   function announcePush(on) {
     store.set("sohbet:push:ann:" + topic, Date.now());
     return publish({ type: "push", topic: pushTopic, on });
   }
   function openPush() {
     $("menu").classList.add("hidden");
-    $("pushTopic").textContent = pushTopic; $("pushOn").checked = !!store.get(PUSH_ON, false);
+    $("pushTopic").textContent = pushTopic; $("pushOn").checked = !!store.get(PUSH_ON, false); updatePushStatus();
     $("pushUI").classList.remove("hidden");
   }
   $("mPush").addEventListener("click", openPush);
@@ -1897,7 +1918,8 @@
     $("login").classList.add("hidden"); $("chat").classList.remove("hidden");
     render(); renderPresence(); connect(); scheduleSeen(); startPresence();
     // Bildirim kaydını ara ara tazele (ntfy geçmişi ~12 saat tutar; yeni cihaz da öğrensin)
-    if (store.get(PUSH_ON, false) && Date.now() - store.get("sohbet:push:ann:" + topic, 0) > 6 * 3600e3) announcePush(true).catch(() => {});
+    if (store.get(PUSH_ON, false) && Date.now() - store.get("sohbet:push:ann:" + topic, 0) > 3600e3) announcePush(true).catch(() => {});
+    setTimeout(requestPushTargets, 4000); // geçmiş yüklendikten sonra hâlâ bilinmiyorsa sor
     try { if (Notification.permission === "default") Notification.requestPermission(); } catch {}
   }
 
