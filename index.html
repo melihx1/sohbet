@@ -59,7 +59,17 @@
     padding-top: max(8px, env(safe-area-inset-top)); position: relative;
   }
   header .title { font-weight: 700; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
-  header .status { font-size: 12px; color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header .status { font-size: 12px; color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; flex: 1; min-width: 0; }
+  @media (max-width: 440px) { .brand-text { display: none; } }
+  header .status.typing { color: var(--accent); font-weight: 600; }
+  header .status .inner { display: inline-block; }
+  header .status.marquee { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 6px, #000 calc(100% - 10px), transparent); mask-image: linear-gradient(90deg, transparent 0, #000 6px, #000 calc(100% - 10px), transparent); }
+  header .status.marquee .inner { padding: 0 6px; animation: marquee var(--dur, 6s) ease-in-out infinite alternate; }
+  @keyframes marquee { 0%, 18% { transform: translateX(0); } 82%, 100% { transform: translateX(var(--shift, 0)); } }
+  .typing-bubble { display: inline-flex; gap: 4px; align-items: center; padding: 12px 14px !important; }
+  .typing-bubble i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: tdot 1.2s infinite ease-in-out; }
+  .typing-bubble i:nth-child(2) { animation-delay: .15s; } .typing-bubble i:nth-child(3) { animation-delay: .3s; }
+  @keyframes tdot { 0%, 60%, 100% { transform: translateY(0); opacity: .4; } 30% { transform: translateY(-5px); opacity: 1; } }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
   .dot.on { background: var(--ok); }
   .icon-btn { background: transparent; color: var(--text); padding: 7px 9px; font-weight: 500; font-size: 19px; line-height: 1; }
@@ -194,7 +204,7 @@
 
 <section id="chat" class="hidden">
   <header>
-    <div class="title"><span>💬 Sohbet</span><span class="dot" id="dot"></span><span class="status" id="statusText">Bağlanıyor…</span></div>
+    <div class="title"><span>💬<span class="brand-text"> Sohbet</span></span><span class="dot" id="dot"></span><span class="status" id="statusText"><span class="inner">Bağlanıyor…</span></span></div>
     <button class="icon-btn" id="callBtn" title="Sesli ara" aria-label="Sesli ara">📞</button>
     <button class="icon-btn" id="videoBtn" title="Görüntülü ara" aria-label="Görüntülü ara">📹</button>
     <button class="icon-btn" id="menuBtn" title="Menü" aria-label="Menü">⋮</button>
@@ -425,7 +435,8 @@
     const q = lower(query.trim());
     const list = q ? history.filter(m => m.type === "msg" && !m.deleted && lower(m.text).includes(q)) : history;
     if (q) box.append(el("div", "day", list.length ? `${list.length} sonuç — dokununca mesaja gider` : "Sonuç yok"));
-    if (!history.length) { box.append(el("div", "empty", "Henüz mesaj yok. İlk mesajı sen yaz 👋")); return; }
+    const typingEl = () => { const w = el("div", "msg them"); const b = el("div", "bubble typing-bubble"); b.append(el("i"), el("i"), el("i")); w.append(b); return w; };
+    if (!history.length) { box.append(el("div", "empty", "Henüz mesaj yok. İlk mesajı sen yaz 👋")); if (!q && peerTyping()) box.append(typingEl()); return; }
     const byUid = new Map(history.map(m => [m.uid, m]));
     const lastMine = [...history].reverse().find(m => isMine(m) && isChat(m));
     let lastDay = "", prevKey = null;
@@ -483,6 +494,7 @@
       wrap.append(el("div", "meta", meta));
       box.append(wrap); prevKey = key;
     }
+    if (!q && peerTyping()) box.append(typingEl());
     if (!q && (atBottom || (history.length && isMine(history[history.length - 1])))) box.scrollTop = box.scrollHeight;
   }
   function actionBar(m, mine) {
@@ -514,13 +526,46 @@
   const peerOnline = () => peerPres.on && Date.now() - peerPres.t < PRES_FRESH;
   function renderPresence() {
     const name = peerName || "Arkadaşın", on = peerOnline();
-    let text;
+    let text; const typing = connected && peerTyping();
     if (!connected) text = "Bağlanıyor…";
+    else if (typing) text = `${name} yazıyor…`;
     else if (on) text = `${name} çevrimiçi`;
     else if (peerPres.last) text = `${name} · son görülme ${fmtLast(peerPres.last)}`;
     else text = "Bağlı";
-    $("dot").classList.toggle("on", connected && on);
-    $("statusText").textContent = text;
+    $("dot").classList.toggle("on", connected && (on || typing));
+    const st = $("statusText"), inner = st.firstElementChild;
+    st.classList.toggle("typing", typing);
+    if (inner.textContent === text) return;
+    inner.textContent = text; st.classList.remove("marquee");
+    // Sığmıyorsa kayan yazı yap
+    requestAnimationFrame(() => {
+      const over = inner.scrollWidth - st.clientWidth;
+      if (over > 2) {
+        st.style.setProperty("--shift", `-${over + 16}px`);
+        st.style.setProperty("--dur", `${Math.max(3, (over + 16) / 18)}s`);
+        st.classList.add("marquee");
+      }
+    });
+  }
+  window.addEventListener("resize", () => { if (me) { const i = $("statusText").firstElementChild; i.textContent = ""; renderPresence(); } });
+
+  // ---------- Yazıyor… ----------
+  // Sadece karşı taraf çevrimiçiyken ve en fazla 4 saniyede bir gönderilir (kota için).
+  let peerTypingUntil = 0, typingTimer, lastTypingSent = 0;
+  const peerTyping = () => Date.now() < peerTypingUntil;
+  function setPeerTyping(on) {
+    const was = peerTyping();
+    peerTypingUntil = on ? Date.now() + 6000 : 0;
+    clearTimeout(typingTimer);
+    if (on) typingTimer = setTimeout(() => setPeerTyping(false), 6000);
+    renderPresence();
+    if (was !== on) render();
+  }
+  function onTyping() {
+    if (!me || editing || !ta.value.trim() || !showPres() || !peerOnline()) return;
+    if (Date.now() - lastTypingSent < 4000) return;
+    lastTypingSent = Date.now();
+    publish({ type: "typing" }).catch(() => {});
   }
   setInterval(() => { if (me) renderPresence(); }, 30000);
 
@@ -565,6 +610,11 @@
     // Karşı taraf sohbeti şu an okuyorsa (az önce "görüldü" gönderdiyse) bildirim atma
     if (type === "seen" && m.cid !== cid && Date.now() - m.t < 30000) peerActiveAt = Date.now();
     if (m.cid && m.cid !== cid && typeof m.t === "number" && m.t > peerPres.last && m.t <= Date.now() + 60000) { peerPres.last = m.t; peerName = m.from; }
+    if (type === "typing") {
+      if (m.cid !== cid && Date.now() - m.t < 8000) { peerPres.on = true; peerPres.t = Math.max(peerPres.t, m.t); setPeerTyping(true); }
+      return;
+    }
+    if (m.cid && m.cid !== cid && (type === "msg" || type === "img" || type === "voice") && peerTyping()) setPeerTyping(false);
     if (type === "presence") {
       if (m.cid === cid) return;
       if (m.t >= peerPres.t) { peerPres.on = m.state === "on"; peerPres.t = m.t; }
@@ -681,7 +731,7 @@
   function pushNotify(kind, force) {
     const targets = [...new Set(Object.values(pushTargets))]; if (!targets.length) return;
     const now = Date.now();
-    if (!force && (now - lastPushT < 30000 || now - peerActiveAt < 15000)) return; // karşı taraf zaten sohbette
+    if (!force && now - peerActiveAt < 15000) return; // karşı taraf şu an sohbeti okuyor
     lastPushT = now;
     const text = { msg: `💬 ${me}: yeni mesaj`, img: `📷 ${me} fotoğraf gönderdi`, voice: `🎤 ${me} sesli mesaj gönderdi`,
       nudge: `👋 ${me} seni dürttü`, call: `📞 ${me} seni arıyor`, video: `📹 ${me} seni görüntülü arıyor`, test: "✅ Bildirimler çalışıyor" }[kind];
@@ -1215,7 +1265,7 @@
     $("send").textContent = editing ? "Kaydet" : "Gönder";
     ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 140) + "px";
   }
-  ta.addEventListener("input", syncComposer);
+  ta.addEventListener("input", () => { syncComposer(); onTyping(); });
   ta.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); $("composer").requestSubmit(); }
     if (e.key === "Escape") { replyTo = null; cancelEdit(); }

@@ -13,6 +13,7 @@
 - 👂 **Ahize / 🔊 hoparlör** geçişi (tarayıcı izin veriyorsa; Android Chrome'da mikrofon girişi değiştirilerek yapılır, iPhone'da Safari'nin audioSession ayarıyla yapılır).
 - 🎤 **Sesli mesaj** (en fazla 2 dakika)
 - ✏️ **Düzenle**, 🗑️ **herkesten sil**, 📋 kopyala
+- ✍️ **Yazıyor…** göstergesi
 - 🟢 **Çevrimiçi / son görülme** (⋮ menüsünden gizlenebilir)
 - 🔍 **Mesajlarda arama** ve 👋 **dürtme** (⋮ menüsü)
 - 🖼️ **Fotoğraf gönderme:** küçültülür, şifrelenir, ntfy'ye ek dosya olarak yüklenir.
@@ -27,7 +28,7 @@
 ## Telefon bildirimleri
 Uygulama kapalıyken bildirim almak için ⋮ → 🔔 Telefon bildirimleri. Telefona ücretsiz **ntfy** uygulaması kurulur ve
 ekranda gösterilen kişiye özel kanala abone olunur. Mesaj gelince o kanala içeriksiz bir bildirim ("Melih: yeni mesaj") gider.
-Art arda mesajlarda 30 saniyede en fazla bir bildirim gönderilir; aramalar ve dürtmeler her zaman bildirilir.
+Her mesaj için bildirim gider; karşı taraf o anda sohbeti okuyorsa gönderilmez.
 
 ## Gizlilik
 - Site arama motorlarına kapalı (`noindex`, `robots.txt`).
