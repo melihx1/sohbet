@@ -735,8 +735,20 @@
     } catch { return {}; }
   }
   const outEl = () => (call?.video ? $("remoteVideo") : $("remoteAudio"));
+  const iosSession = () => navigator.audioSession && "type" in navigator.audioSession;
   async function setRoute(mode, quiet) {
     if (!call?.pc) return false;
+    // iPhone (Safari 16.4+): "play-and-record" iOS'ta sesi ahizeye, "auto" hoparlöre yönlendirir.
+    if (iosSession()) {
+      if (quiet) return false; // iPhone'da otomatik değiştirme; kullanıcı butona basınca değişsin
+      try {
+        navigator.audioSession.type = mode === "ear" ? "play-and-record" : "auto";
+        const o = outEl(); if (o.srcObject) o.play().catch(() => {});
+        call.route = mode; call.routeOk = true; showCall();
+        toast(mode === "ear" ? "👂 Ahize" : "🔊 Hoparlör", 1500);
+        return true;
+      } catch { /* aşağıdaki yöntemlere geç */ }
+    }
     const r = await findRoutes();
     try {
       if (r.outEar && r.outSpk) {
@@ -881,6 +893,7 @@
     const c = call; call = null; stopRing();
     clearInterval(c.tick); clearTimeout(c.timeout); clearTimeout(c.dropTimer);
     cleanupMedia(c); showCall();
+    try { if (iosSession()) navigator.audioSession.type = "auto"; } catch {}
     const icon = c.video ? "📹" : "📞";
     const text = c.startedAt ? `${icon} ${c.video ? "Görüntülü" : "Sesli"} arama · ${fmtDur((Date.now() - c.startedAt) / 1000)}`
       : `${icon} ${reason || (missed ? "Cevapsız arama" : "Arama bitti")}`;

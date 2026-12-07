@@ -10,7 +10,7 @@
 
 ## Özellikler
 - 🎙️ **Sesli arama** (📞) ve 📹 **görüntülü arama**: WebRTC ile iki cihaz arasında doğrudan ve şifreli. Mikrofon kapatma, kamera kapatma/çevirme.
-- 👂 **Ahize / 🔊 hoparlör** geçişi (tarayıcı izin veriyorsa; Android Chrome'da mikrofon girişi değiştirilerek yapılır, iPhone'da tarayıcı izin vermez).
+- 👂 **Ahize / 🔊 hoparlör** geçişi (tarayıcı izin veriyorsa; Android Chrome'da mikrofon girişi değiştirilerek yapılır, iPhone'da Safari'nin audioSession ayarıyla yapılır).
 - 🎤 **Sesli mesaj** (en fazla 2 dakika)
 - ✏️ **Düzenle**, 🗑️ **herkesten sil**, 📋 kopyala
 - 🔍 **Mesajlarda arama** ve 👋 **dürtme** (⋮ menüsü)
