@@ -27,6 +27,8 @@
 - Site arama motorlarına kapalı (`noindex`, `robots.txt`).
 - `index.html` içindeki `LOCK` doluysa site sadece o koda uyan oda şifresiyle açılır. Kod, menüdeki "🔒 Kilit kodu" ile üretilir; şifrenin kendisi değil, ondan türetilmiş tek yönlü bir özettir.
 
+- 🙂 **Face ID kilidi** (⋮ menüsü): açıkken uygulama açılışta ve 30 saniyeden uzun arka planda kalınca Face ID ister. Yedek olarak oda şifresiyle açılır.
+
 ## Sınırlar
 - ntfy.sh mesajları sunucuda ~12 saat tutar. Daha eski mesajlar sadece o cihazın tarayıcısında (localStorage) kalır; yani biri 12 saatten uzun çevrimdışı kalırsa arada gelenleri göremez.
 - Fotoğraflar ntfy'de ~3 saat durur; o sürede açılmazsa karşı taraf göremez (gören cihazda kalıcı saklanır).

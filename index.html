@@ -150,6 +150,13 @@
   #localVideo { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; width: 28vw; max-width: 160px; aspect-ratio: 3/4; object-fit: cover; border-radius: 12px; background: #222; border: 2px solid rgba(255,255,255,.3); z-index: 2; }
   #localVideo.mirror { transform: scaleX(-1); }
 
+  #lockScreen { position: fixed; inset: 0; z-index: 9; background: var(--bg); display: grid; place-items: center; padding: 16px; text-align: center; }
+  #lockScreen .big { font-size: 56px; margin-bottom: 8px; }
+  #lockScreen h2 { margin: 0 0 6px; font-size: 20px; }
+  #lockScreen p { color: var(--muted); font-size: 14px; margin: 0 0 22px; }
+  #lockScreen button { display: block; width: 240px; margin: 0 auto 10px; }
+  #lockScreen .alt { background: var(--chip); color: var(--text); }
+  #lockPassWrap { width: 240px; margin: 12px auto 0; }
   #viewer img { max-width: 100%; max-height: 90vh; border-radius: 8px; }
   #toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--text); color: var(--panel); padding: 10px 14px; border-radius: 12px; font-size: 13px; z-index: 20; max-width: calc(100% - 32px); text-align: center; }
 </style>
@@ -180,6 +187,7 @@
     <div id="menu" class="hidden">
       <button id="mSearch">🔍 Mesajlarda ara</button>
       <button id="mNudge">👋 Dürt</button>
+      <button id="mFace" class="hidden">🙂 Face ID kilidi: Kapalı</button>
       <button id="mLock" class="hidden">🔒 Kilit kodu</button>
       <button id="mLogout">🚪 Çıkış</button>
     </div>
@@ -217,6 +225,20 @@
     <div class="call-btns" id="callBtns"></div>
   </div>
 </div>
+<div id="lockScreen" class="hidden">
+  <div>
+    <div class="big">🔒</div>
+    <h2>Sohbet kilitli</h2>
+    <p>Açmak için Face ID kullan.</p>
+    <button type="button" id="unlockBtn">🙂 Face ID ile aç</button>
+    <button type="button" class="alt" id="unlockPassBtn">Şifreyle aç</button>
+    <form id="lockPassWrap" class="hidden">
+      <input id="lockPass" type="password" placeholder="Oda şifresi" autocomplete="current-password">
+      <button type="submit" style="width:100%;margin-top:10px">Aç</button>
+      <div class="err" id="lockErr"></div>
+    </form>
+  </div>
+</div>
 <div id="viewer" class="overlay hidden"><img alt=""></div>
 <div id="toast" class="hidden"></div>
 <audio id="remoteAudio" autoplay playsinline></audio>
@@ -229,7 +251,7 @@
   const RELAY = "https://ntfy.sh";
   // Site kilidi: doluysa sadece bu koda uyan oda şifresiyle giriş yapılabilir.
   // Kod, şifrenin kendisi değil; şifreden türetilen tek yönlü bir özettir.
-  const LOCK = "";
+  const LOCK = "913c729eb4368f28c88f3107966b86b0";
   const APP_SALT = "melihx1-sohbet-v1";
   const BIG = "sohbet-big";
   const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }, { urls: "stun:stun.cloudflare.com:3478" }];
@@ -540,7 +562,7 @@
   function scheduleSeen() {
     clearTimeout(seenTimer);
     seenTimer = setTimeout(() => {
-      if (document.hidden) return;
+      if (document.hidden || locked) return;
       const last = [...history].reverse().find(m => !isMine(m) && isChat(m));
       if (!last || last.t <= sentSeenT) return;
       sentSeenT = last.t; store.set("sohbet:seen:" + topic, sentSeenT);
@@ -940,6 +962,65 @@
   $("videoBtn").addEventListener("click", () => startCall(true));
   window.addEventListener("pagehide", () => { if (call) publish({ type: "call", action: "end", callId: call.id }).catch(() => {}); });
 
+  // ---------- Face ID kilidi (WebAuthn / passkey) ----------
+  // Telefonun kendi Face ID / Touch ID doğrulamasını kullanır; biyometrik veri telefondan çıkmaz.
+  const FACE_KEY = "sohbet:faceid";
+  const rand = (n) => crypto.getRandomValues(new Uint8Array(n));
+  let locked = false, hiddenAt = 0;
+  async function faceAvailable() {
+    try { return !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch { return false; }
+  }
+  function updateFaceMenu() { $("mFace").textContent = "🙂 Face ID kilidi: " + (store.get(FACE_KEY, null) ? "Açık" : "Kapalı"); }
+  async function enableFace() {
+    try {
+      const cred = await navigator.credentials.create({ publicKey: {
+        challenge: rand(32), rp: { name: "Sohbet" },
+        user: { id: rand(16), name: me || "sohbet", displayName: me || "Sohbet" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "preferred" },
+        timeout: 60000,
+      } });
+      store.set(FACE_KEY, { id: b64(new Uint8Array(cred.rawId)) }); updateFaceMenu();
+      toast("🙂 Face ID kilidi açıldı. Uygulama açılırken Face ID istenecek.", 4000);
+    } catch (e) { if (e?.name !== "NotAllowedError") alert("Face ID açılamadı: " + (e?.message || e)); }
+  }
+  async function faceCheck() {
+    const f = store.get(FACE_KEY, null); if (!f) return true;
+    try {
+      const a = await navigator.credentials.get({ publicKey: {
+        challenge: rand(32), allowCredentials: [{ type: "public-key", id: unb64(f.id) }],
+        userVerification: "required", timeout: 60000,
+      } });
+      const flags = new Uint8Array(a.response.authenticatorData)[32];
+      return !!(flags & 0x04); // UV: kullanıcı doğrulandı
+    } catch { return false; }
+  }
+  function lockApp() {
+    if (!store.get(FACE_KEY, null) || locked) return;
+    locked = true; $("lockScreen").classList.remove("hidden");
+    $("lockPassWrap").classList.add("hidden"); $("lockErr").textContent = ""; $("lockPass").value = "";
+  }
+  function unlockApp() { locked = false; $("lockScreen").classList.add("hidden"); scheduleSeen(); }
+  $("unlockBtn").addEventListener("click", async () => { if (await faceCheck()) unlockApp(); else toast("Face ID doğrulanamadı"); });
+  $("unlockPassBtn").addEventListener("click", () => { $("lockPassWrap").classList.remove("hidden"); $("lockPass").focus(); });
+  $("lockPassWrap").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if ($("lockPass").value === store.get("sohbet:session", {}).pass) unlockApp();
+    else { $("lockErr").textContent = "Şifre yanlış."; $("lockPass").value = ""; }
+  });
+  $("mFace").addEventListener("click", () => {
+    $("menu").classList.add("hidden");
+    if (store.get(FACE_KEY, null)) {
+      if (confirm("Face ID kilidi kapatılsın mı?")) { store.del(FACE_KEY); updateFaceMenu(); toast("Face ID kilidi kapatıldı"); }
+    } else enableFace();
+  });
+  // Uygulamadan 30 saniyeden uzun çıkılırsa tekrar kilitle (arama sürerken kilitleme).
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (hiddenAt && Date.now() - hiddenAt > 30000 && !call && me) lockApp();
+  });
+  faceAvailable().then(ok => { if (ok || store.get(FACE_KEY, null)) { $("mFace").classList.remove("hidden"); updateFaceMenu(); } });
+
   // ---------- Menü ----------
   $("menuBtn").addEventListener("click", (e) => { e.stopPropagation(); $("menu").classList.toggle("hidden"); });
   document.addEventListener("click", (e) => { if (!$("menu").contains(e.target)) $("menu").classList.add("hidden"); });
@@ -956,7 +1037,7 @@
     $("menu").classList.add("hidden");
     if (!confirm("Çıkış yapılsın mı? (Bu cihazdaki geçmiş kalır)")) return;
     if (call) hangUp();
-    store.del("sohbet:session"); if (es) es.close(); location.reload();
+    store.del("sohbet:session"); store.del(FACE_KEY); if (es) es.close(); location.reload();
   });
 
   // ---------- Giriş ----------
@@ -1014,6 +1095,7 @@
     $("name").value = sess.name;
     (async () => {
       if (LOCK && (await lockCode(sess.pass)) !== LOCK) { store.del("sohbet:session"); return; }
+      if (store.get(FACE_KEY, null)) lockApp();
       await enter(sess.name, sess.pass);
     })().catch(() => {});
   }
