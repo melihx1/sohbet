@@ -18,7 +18,7 @@
 - 📎 **Video ve dosya** gönderme (en fazla 14 MB), 📍 **konum** ve 🟢 **canlı konum** (15 dk / 1 saat, uygulama açıkken)
 - 📌 **Mesaj sabitleme**, ↩️ **kaydırarak yanıtla**, 🖼️ **medya galerisi**
 - 🎨 **10 tema** (+ otomatik)
-- 📱 **Ana ekrana ekle** (uygulama gibi açılır) ve 💾 **yedekle / geri yükle** (şifreli `.sohbet` dosyası)
+- 💾 **Yedekle / geri yükle** (şifreli `.sohbet` dosyası)
 - 🔍 **Mesajlarda arama** ve 👋 **dürtme** (⋮ menüsü)
 - 🖼️ **Fotoğraf gönderme:** küçültülür, şifrelenir, ntfy'ye ek dosya olarak yüklenir.
 - 😂 **Emoji tepkileri** ve ↩ **yanıtla:** mesaja dokun.

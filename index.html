@@ -6,13 +6,8 @@
 <meta name="theme-color" content="#0f1720">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
-<link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Sohbet">
 <title>Sohbet</title>
 <style>
   :root {
@@ -271,7 +266,6 @@
       <button id="mSearch">🔍 Mesajlarda ara</button>
       <button id="mGallery">🖼️ Medya galerisi</button>
       <button id="mTheme">🎨 Tema</button>
-      <button id="mInstall">📱 Ana ekrana ekle</button>
       <button id="mBackup">💾 Yedekle / geri yükle</button>
       <button id="mNudge">👋 Dürt</button>
       <button id="mPush">🔔 Telefon bildirimleri</button>
@@ -402,19 +396,6 @@
     <p>Tema sadece bu telefonda değişir.</p>
     <div class="theme-grid" id="themeGrid"></div>
     <div class="row"><button type="button" id="themeClose">Tamam</button></div>
-  </div>
-</div>
-<div id="installUI" class="overlay hidden">
-  <div class="sheet">
-    <h2>📱 Ana ekrana ekle</h2>
-    <p>Sohbet ana ekranda kendi ikonuyla, adres çubuğu olmadan uygulama gibi açılır.</p>
-    <ol>
-      <li><b>Önce yedek al:</b> iPhone, ana ekrandaki uygulamaya Safari'deki geçmişi vermez. Aşağıdan <b>💾 Yedeği kaydet</b> → <b>Dosyalara Kaydet</b>.</li>
-      <li>Safari'de alttaki <b>Paylaş</b> (□↑) butonuna bas → <b>Ana Ekrana Ekle</b> → <b>Ekle</b>.</li>
-      <li>Ana ekrandaki <b>Sohbet</b>'i aç, adın ve şifrenle gir.</li>
-      <li>⋮ → <b>💾 Yedekle / geri yükle</b> → <b>Yedeği yükle</b> → kaydettiğin dosyayı seç. Geçmişin, bildirim ve Face ID ayarların geri gelir.</li>
-    </ol>
-    <div class="row"><button type="button" class="alt" id="installBackup">💾 Yedeği kaydet</button><button type="button" id="installClose">Tamam</button></div>
   </div>
 </div>
 <div id="backupUI" class="overlay hidden">
@@ -1715,7 +1696,6 @@
   document.querySelectorAll("#gtabs button").forEach(b => b.addEventListener("click", () => { gTab = b.dataset.tab; renderGallery(); }));
 
   // ---------- Yedekle / geri yükle ----------
-  const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   const SETTING_KEYS = ["sohbet:faceid", "sohbet:push:on", "sohbet:pres:show", "sohbet:theme"];
   async function makeBackup() {
     const media = [];
@@ -1778,12 +1758,9 @@
   $("backupLoad").addEventListener("click", () => $("restoreInput").click());
   $("restoreInput").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) loadBackup(f); });
 
-  // ---------- Uygulama gibi açılma (PWA) ----------
-  if (isStandalone()) $("mInstall").classList.add("hidden");
-  $("mInstall").addEventListener("click", () => { $("menu").classList.add("hidden"); $("installUI").classList.remove("hidden"); });
-  $("installClose").addEventListener("click", () => $("installUI").classList.add("hidden"));
-  $("installBackup").addEventListener("click", () => { $("installUI").classList.add("hidden"); $("backupStatus").textContent = ""; $("backupUI").classList.remove("hidden"); saveBackup(); });
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  // Eski sürümden kalan service worker ve önbelleği temizle (ana ekran uygulaması kaldırıldı)
+  try { navigator.serviceWorker?.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {}); } catch {}
+  try { window.caches?.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(() => {}); } catch {}
 
   // ---------- Menü ----------
   $("menuBtn").addEventListener("click", (e) => { e.stopPropagation(); $("menu").classList.toggle("hidden"); });
