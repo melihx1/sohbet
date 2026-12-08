@@ -52,7 +52,9 @@
   .err { color: var(--danger); font-size: 13px; margin-top: 10px; min-height: 1em; }
 
   /* Sohbet */
-  #chat { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
+  #chat { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; background: var(--chat-bg, var(--bg)); }
+  #snow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+  #chat > header, #chat > #searchBar, #chat > #pinBar, #chat > #replyBar, #chat > form#composer { position: relative; z-index: 2; }
   #chat.shake { animation: shake .5s 2; }
   @keyframes shake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-10px) rotate(-1deg); } 40% { transform: translateX(10px) rotate(1deg); } 60% { transform: translateX(-8px); } 80% { transform: translateX(8px); } }
   header {
@@ -82,7 +84,7 @@
   #searchBar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border); }
   #searchBar input { padding: 8px 12px; border-radius: 20px; }
 
-  #messages { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 16px; display: flex; flex-direction: column; gap: 6px; background: var(--chat-bg, var(--bg)); background-attachment: local; }
+  #messages { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 16px; display: flex; flex-direction: column; gap: 6px; background: transparent; position: relative; z-index: 1; }
   .msg { position: relative; touch-action: pan-y; }
   .swipe-ico { position: absolute; left: -34px; top: 50%; transform: translateY(-50%); font-size: 18px; opacity: 0; pointer-events: none; }
   .msg.me .swipe-ico { left: auto; right: calc(100% + 10px); }
@@ -257,6 +259,7 @@
 </section>
 
 <section id="chat" class="hidden">
+  <canvas id="snow" aria-hidden="true"></canvas>
   <header>
     <div class="title"><span>💬<span class="brand-text"> Sohbet</span></span><span class="dot" id="dot"></span><span class="status" id="statusText"><span class="inner">Bağlanıyor…</span></span></div>
     <button class="icon-btn" id="callBtn" title="Sesli ara" aria-label="Sesli ara">📞</button>
@@ -266,6 +269,7 @@
       <button id="mSearch">🔍 Mesajlarda ara</button>
       <button id="mGallery">🖼️ Medya galerisi</button>
       <button id="mTheme">🎨 Tema</button>
+      <button id="mSnow">❄️ Kar yağışı: Açık</button>
       <button id="mBackup">💾 Yedekle / geri yükle</button>
       <button id="mNudge">👋 Dürt</button>
       <button id="mPush">🔔 Telefon bildirimleri</button>
@@ -1628,6 +1632,7 @@
     if (th.vars) for (const [k, v] of Object.entries(th.vars)) root.setProperty("--" + k, v);
     const panel = th.vars?.panel || getComputedStyle(document.documentElement).getPropertyValue("--panel").trim();
     document.querySelector('meta[name="theme-color"]').setAttribute("content", panel || "#0f1720");
+    try { snow.refreshColor(); } catch {}
   }
   function openThemes() {
     $("menu").classList.add("hidden");
@@ -1647,6 +1652,58 @@
   $("mTheme").addEventListener("click", openThemes);
   $("themeClose").addEventListener("click", () => $("themeUI").classList.add("hidden"));
   applyTheme(store.get("sohbet:theme", "auto"));
+
+  // ---------- Kar yağışı ----------
+  const snow = (() => {
+    const cv = $("snow"), ctx = cv.getContext("2d");
+    let flakes = [], w = 0, h = 0, dpr = 1, raf = 0, on = false, color = "255,255,255", last = 0, wind = 0, windT = 0;
+    const isDarkBg = () => {
+      const c = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+      const m = c.match(/^#([0-9a-f]{6})$/i); if (!m) return matchMedia("(prefers-color-scheme: dark)").matches;
+      const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+      return (0.299 * r + 0.587 * g + 0.114 * b) < 140;
+    };
+    function resize() {
+      const r = cv.getBoundingClientRect(); dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = r.width; h = r.height; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const want = Math.min(140, Math.round(w * h / 6000));
+      while (flakes.length < want) flakes.push(mk(true));
+      flakes.length = want;
+    }
+    function mk(anyY) {
+      const z = Math.random(); // 0 uzak, 1 yakın
+      return { x: Math.random() * w, y: anyY ? Math.random() * h : -10, r: 0.8 + z * 2.8, vy: 18 + z * 42, a: 0.35 + z * 0.55, ph: Math.random() * 6.28, sw: 8 + Math.random() * 22, z };
+    }
+    function frame(t) {
+      raf = requestAnimationFrame(frame);
+      const dt = Math.min(0.05, (t - (last || t)) / 1000); last = t;
+      windT += dt; wind = Math.sin(windT * 0.23) * 14 + Math.sin(windT * 0.71) * 6;
+      ctx.clearRect(0, 0, w, h);
+      for (const f of flakes) {
+        f.ph += dt * (0.6 + f.z);
+        f.y += f.vy * dt; f.x += (Math.sin(f.ph) * f.sw * 0.05 + wind * (0.3 + f.z)) * dt * 3;
+        if (f.y > h + 6) Object.assign(f, mk(false), { x: Math.random() * w });
+        if (f.x > w + 6) f.x = -6; else if (f.x < -6) f.x = w + 6;
+        ctx.beginPath(); ctx.fillStyle = `rgba(${color},${f.a})`;
+        ctx.arc(f.x, f.y, f.r, 0, 6.2832); ctx.fill();
+      }
+    }
+    function refreshColor() { color = isDarkBg() ? "255,255,255" : "120,145,185"; }
+    function start() { if (on) return; on = true; cv.classList.remove("hidden"); refreshColor(); resize(); last = 0; raf = requestAnimationFrame(frame); }
+    function stop() { on = false; cancelAnimationFrame(raf); ctx.clearRect(0, 0, w, h); cv.classList.add("hidden"); }
+    addEventListener("resize", () => { if (on) resize(); });
+    document.addEventListener("visibilitychange", () => { if (!on) return; if (document.hidden) cancelAnimationFrame(raf); else { last = 0; raf = requestAnimationFrame(frame); } });
+    return { start, stop, refreshColor, get on() { return on; } };
+  })();
+  const snowEnabled = () => store.get("sohbet:snow", !matchMedia("(prefers-reduced-motion: reduce)").matches);
+  function updateSnowMenu() { $("mSnow").textContent = "❄️ Kar yağışı: " + (snowEnabled() ? "Açık" : "Kapalı"); }
+  $("mSnow").addEventListener("click", () => {
+    $("menu").classList.add("hidden");
+    store.set("sohbet:snow", !snowEnabled()); updateSnowMenu();
+    if (snowEnabled()) snow.start(); else snow.stop();
+  });
+  updateSnowMenu();
 
   // ---------- Medya galerisi ----------
   let gTab = "media";
@@ -1894,6 +1951,7 @@
     seen = new Set(history.map(m => m.uid));
     $("login").classList.add("hidden"); $("chat").classList.remove("hidden");
     render(); renderPresence(); connect(); scheduleSeen(); startPresence();
+    if (snowEnabled()) requestAnimationFrame(() => snow.start());
     // Bildirim kaydını ara ara tazele (ntfy geçmişi ~12 saat tutar; yeni cihaz da öğrensin)
     if (store.get(PUSH_ON, false) && Date.now() - store.get("sohbet:push:ann:" + topic, 0) > 3600e3) announcePush(true).catch(() => {});
     setTimeout(requestPushTargets, 4000); // geçmiş yüklendikten sonra hâlâ bilinmiyorsa sor

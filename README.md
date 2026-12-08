@@ -17,7 +17,7 @@
 - 🟢 **Çevrimiçi / son görülme** (⋮ menüsünden gizlenebilir)
 - 📎 **Video ve dosya** gönderme (en fazla 14 MB), 📍 **konum** ve 🟢 **canlı konum** (15 dk / 1 saat, uygulama açıkken)
 - 📌 **Mesaj sabitleme**, ↩️ **kaydırarak yanıtla**, 🖼️ **medya galerisi**
-- 🎨 **10 tema** (+ otomatik)
+- 🎨 **10 tema** (+ otomatik) ve ❄️ **kar yağışı** arka planı
 - 💾 **Yedekle / geri yükle** (şifreli `.sohbet` dosyası)
 - 🔍 **Mesajlarda arama** ve 👋 **dürtme** (⋮ menüsü)
 - 🖼️ **Fotoğraf gönderme:** küçültülür, şifrelenir, ntfy'ye ek dosya olarak yüklenir.
